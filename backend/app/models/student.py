@@ -14,12 +14,6 @@ class Student(Base):
         index=True
     )
 
-    student_number: Mapped[str] = mapped_column(
-        String(20),
-        unique=True,
-        nullable=False
-    )
-
     first_name: Mapped[str] = mapped_column(
         String(50),
         nullable=False

@@ -1,7 +1,6 @@
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from sqlalchemy.exc import IntegrityError
 
 from backend.app.core.database import get_db
 from backend.app.models.student import Student
@@ -23,7 +22,6 @@ def create_student(
     db: Session = Depends(get_db)
 ):
     new_student = Student(
-        student_number=student_data.student_number,
         first_name=student_data.first_name,
         last_name=student_data.last_name,
         classroom=student_data.classroom
@@ -43,13 +41,6 @@ def create_student(
         db.refresh(new_student)
 
         return new_student
-
-    except IntegrityError:
-        db.rollback()
-        raise HTTPException(
-            status_code=409,
-            detail="Bu okul numarası zaten kayıtlı."
-        )
 
     except Exception:
         db.rollback()
@@ -77,3 +68,4 @@ def get_student(
         )
 
     return student
+
