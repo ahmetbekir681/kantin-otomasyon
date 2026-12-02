@@ -466,3 +466,83 @@ def get_daily_report(
         "purchase_total": purchase_total,
         "net_amount": net_amount
     }
+
+# AYLIK ISLEM RAPORU
+@router.get("/report/monthly")
+def get_monthly_report(
+    year: int,
+    month: int,
+    db: Session = Depends(get_db)
+):
+    # Ay ve yıl kontrolü
+    if month < 1 or month > 12:
+        raise HTTPException(
+            status_code=400,
+            detail="Ay değeri 1 ile 12 arasında olmalıdır."
+        )
+
+    if year < 2000 or year > 2100:
+        raise HTTPException(
+            status_code=400,
+            detail="Geçersiz yıl."
+        )
+
+    # Seçilen ayın başlangıcı
+    start_datetime = datetime(
+        year,
+        month,
+        1
+    )
+
+    # Sonraki ayın başlangıcı
+    if month == 12:
+        end_datetime = datetime(
+            year + 1,
+            1,
+            1
+        )
+    else:
+        end_datetime = datetime(
+            year,
+            month + 1,
+            1
+        )
+
+    # Seçilen aya ait işlemler
+    monthly_transactions = db.query(Transaction).filter(
+        Transaction.created_at >= start_datetime,
+        Transaction.created_at < end_datetime
+    )
+
+    # Para yükleme toplamı ve sayısı
+    deposit_count, deposit_total = monthly_transactions.with_entities(
+        func.count(Transaction.id),
+        func.coalesce(func.sum(Transaction.amount), 0)
+    ).filter(
+        Transaction.transaction_type == "DEPOSIT"
+    ).first()
+
+    # Alışveriş toplamı ve sayısı
+    purchase_count, purchase_total = monthly_transactions.with_entities(
+        func.count(Transaction.id),
+        func.coalesce(func.sum(Transaction.amount), 0)
+    ).filter(
+        Transaction.transaction_type == "PURCHASE"
+    ).first()
+
+    # Toplam işlem sayısı
+    total_transactions = monthly_transactions.count()
+
+    # Net para hareketi
+    net_amount = deposit_total - purchase_total
+
+    return {
+        "report_year": year,
+        "report_month": month,
+        "total_transactions": total_transactions,
+        "deposit_count": deposit_count,
+        "deposit_total": deposit_total,
+        "purchase_count": purchase_count,
+        "purchase_total": purchase_total,
+        "net_amount": net_amount
+    }
