@@ -252,3 +252,31 @@ def get_student_transactions(
     ).all()
 
     return transactions
+
+# ISLEM TURUNE GORE FILTRELEME
+@router.get(
+    "/type/{transaction_type}",
+    response_model=list[TransactionResponse]
+)
+def get_transactions_by_type(
+    transaction_type: str,
+    db: Session = Depends(get_db)
+):
+    # İşlem türünü standartlaştır
+    transaction_type = transaction_type.strip().upper()
+
+    # Geçerli işlem türlerini kontrol et
+    if transaction_type not in ["DEPOSIT", "PURCHASE"]:
+        raise HTTPException(
+            status_code=400,
+            detail="Geçersiz işlem türü. DEPOSIT veya PURCHASE kullanın."
+        )
+
+    # İşlemleri getir
+    transactions = db.query(Transaction).filter(
+        Transaction.transaction_type == transaction_type
+    ).order_by(
+        Transaction.created_at.desc()
+    ).all()
+
+    return transactions
