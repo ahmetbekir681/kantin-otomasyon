@@ -17,3 +17,26 @@ class DepositRequest(BaseModel):
         default="Veli nakit para yüklemesi",
         max_length=255
     )
+
+
+class PurchaseRequest(BaseModel):
+    card_uid: str = Field(
+        min_length=1,
+        max_length=50
+    )
+
+    amount: Decimal = Field(
+        gt=0,
+        max_digits=12,
+        decimal_places=2
+    )
+
+    description: str | None = Field(
+        default="Kantin alışverişi",
+        max_length=255
+    )
+
+    idempotency_key: str = Field(
+        min_length=36,
+        max_length=36
+    )

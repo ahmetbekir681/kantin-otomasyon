@@ -1,14 +1,17 @@
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import SQLAlchemyError, IntegrityError
 
 from backend.app.core.database import get_db
 from backend.app.models.account import Account
 from backend.app.models.student import Student
+from backend.app.models.card import Card
 from backend.app.models.transaction import Transaction
-from backend.app.schemas.transaction import DepositRequest
+from backend.app.schemas.transaction import (
+    DepositRequest,
+    PurchaseRequest
+)
 
 router = APIRouter(
     prefix="/transactions",
@@ -16,6 +19,7 @@ router = APIRouter(
 )
 
 
+# PARA YUKLEME
 @router.post("/deposit", status_code=201)
 def deposit_money(
     deposit_data: DepositRequest,
@@ -75,4 +79,122 @@ def deposit_money(
         raise HTTPException(
             status_code=500,
             detail="Para yükleme işlemi gerçekleştirilemedi."
+        )
+
+
+# KANTIN ALISVERISI
+@router.post("/purchase", status_code=201)
+def purchase(
+    purchase_data: PurchaseRequest,
+    db: Session = Depends(get_db)
+):
+    try:
+        # 1. İşlem anahtarının daha önce kullanılıp
+        # kullanılmadığını kontrol et
+        existing_transaction = db.query(Transaction).filter(
+            Transaction.idempotency_key == purchase_data.idempotency_key
+        ).first()
+
+        if existing_transaction:
+            raise HTTPException(
+                status_code=409,
+                detail="Bu alışveriş işlemi daha önce gerçekleştirilmiş."
+            )
+
+        # 2. Kartı bul
+        card = db.query(Card).filter(
+            Card.card_uid == purchase_data.card_uid.strip().upper()
+        ).first()
+
+        if card is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Kart sistemde kayıtlı değil."
+            )
+
+        # 3. Öğrenciyi bul
+        student = db.query(Student).filter(
+            Student.id == card.student_id
+        ).first()
+
+        if student is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Öğrenci bulunamadı."
+            )
+
+        # 4. Hesabı kilitleyerek bul
+        account = db.query(Account).filter(
+            Account.student_id == student.id
+        ).with_for_update().first()
+
+        if account is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Öğrenci hesabı bulunamadı."
+            )
+
+        # 5. Hesap kilitlendikten sonra işlem anahtarını
+        # tekrar kontrol et
+        existing_transaction = db.query(Transaction).filter(
+            Transaction.idempotency_key == purchase_data.idempotency_key
+        ).first()
+
+        if existing_transaction:
+            raise HTTPException(
+                status_code=409,
+                detail="Bu alışveriş işlemi daha önce gerçekleştirilmiş."
+            )
+
+        # 6. Yeterli bakiye kontrolü
+        if account.balance < purchase_data.amount:
+            raise HTTPException(
+                status_code=400,
+                detail="Yetersiz bakiye."
+            )
+
+        # 7. Bakiyeden para düş
+        account.balance -= purchase_data.amount
+
+        # 8. İşlemi kaydet
+        new_transaction = Transaction(
+            account_id=account.id,
+            transaction_type="PURCHASE",
+            amount=purchase_data.amount,
+            description=purchase_data.description,
+            idempotency_key=purchase_data.idempotency_key
+        )
+
+        db.add(new_transaction)
+        db.commit()
+
+        db.refresh(account)
+        db.refresh(new_transaction)
+
+        # 9. İşlem sonucunu döndür
+        return {
+            "message": "Alışveriş işlemi başarılı.",
+            "student_id": student.id,
+            "student_name": f"{student.first_name} {student.last_name}",
+            "purchased_amount": new_transaction.amount,
+            "remaining_balance": account.balance,
+            "transaction_id": new_transaction.id
+        }
+
+    except HTTPException:
+        db.rollback()
+        raise
+
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Bu işlem anahtarı daha önce kullanılmış."
+        )
+
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Alışveriş işlemi gerçekleştirilemedi."
         )

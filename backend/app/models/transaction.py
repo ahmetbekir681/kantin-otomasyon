@@ -1,4 +1,6 @@
 
+from decimal import Decimal
+
 from sqlalchemy import (
     Integer,
     ForeignKey,
@@ -21,6 +23,13 @@ class Transaction(Base):
         index=True
     )
 
+    idempotency_key: Mapped[str | None] = mapped_column(
+        String(36),
+        unique=True,
+        nullable=True
+    )
+
+
     account_id: Mapped[int] = mapped_column(
         Integer,
         ForeignKey("accounts.id"),
@@ -32,7 +41,7 @@ class Transaction(Base):
         nullable=False
     )
 
-    amount: Mapped[float] = mapped_column(
+    amount: Mapped[Decimal] = mapped_column(
         Numeric(12, 2),
         nullable=False
     )
