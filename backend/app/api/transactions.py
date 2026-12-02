@@ -319,3 +319,94 @@ def get_transactions_by_date(
     ).all()
 
     return transactions
+
+# BIRLESIK ISLEM FILTRELEME
+@router.get(
+    "/filter",
+    response_model=list[TransactionResponse]
+)
+def filter_transactions(
+    student_id: int | None = None,
+    transaction_type: str | None = None,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    db: Session = Depends(get_db)
+):
+    # 1. Başlangıç ve bitiş tarihi kontrolü
+    if start_date and end_date and start_date > end_date:
+        raise HTTPException(
+            status_code=400,
+            detail="Başlangıç tarihi bitiş tarihinden sonra olamaz."
+        )
+
+    # 2. Temel sorguyu oluştur
+    query = db.query(Transaction)
+
+    # 3. Öğrenci filtresi
+    if student_id is not None:
+        student = db.query(Student).filter(
+            Student.id == student_id
+        ).first()
+
+        if student is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Öğrenci bulunamadı."
+            )
+
+        account = db.query(Account).filter(
+            Account.student_id == student_id
+        ).first()
+
+        if account is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Öğrenci hesabı bulunamadı."
+            )
+
+        query = query.filter(
+            Transaction.account_id == account.id
+        )
+
+    # 4. İşlem türü filtresi
+    if transaction_type is not None:
+        transaction_type = transaction_type.strip().upper()
+
+        if transaction_type not in ["DEPOSIT", "PURCHASE"]:
+            raise HTTPException(
+                status_code=400,
+                detail="Geçersiz işlem türü. DEPOSIT veya PURCHASE kullanın."
+            )
+
+        query = query.filter(
+            Transaction.transaction_type == transaction_type
+        )
+
+    # 5. Başlangıç tarihi filtresi
+    if start_date is not None:
+        start_datetime = datetime.combine(
+            start_date,
+            time.min
+        )
+
+        query = query.filter(
+            Transaction.created_at >= start_datetime
+        )
+
+    # 6. Bitiş tarihi filtresi
+    if end_date is not None:
+        end_datetime = datetime.combine(
+            end_date + timedelta(days=1),
+            time.min
+        )
+
+        query = query.filter(
+            Transaction.created_at < end_datetime
+        )
+
+    # 7. Sonuçları getir
+    transactions = query.order_by(
+        Transaction.created_at.desc()
+    ).all()
+
+    return transactions
