@@ -40,3 +40,17 @@ class PurchaseRequest(BaseModel):
         min_length=36,
         max_length=36
     )
+
+from datetime import datetime
+from pydantic import ConfigDict
+
+
+class TransactionResponse(BaseModel):
+    id: int
+    account_id: int
+    transaction_type: str
+    amount: Decimal
+    description: str | None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)

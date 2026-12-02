@@ -10,9 +10,9 @@ from backend.app.models.card import Card
 from backend.app.models.transaction import Transaction
 from backend.app.schemas.transaction import (
     DepositRequest,
-    PurchaseRequest
+    PurchaseRequest,
+    TransactionResponse
 )
-
 router = APIRouter(
     prefix="/transactions",
     tags=["Transactions"]
@@ -198,3 +198,17 @@ def purchase(
             status_code=500,
             detail="Alışveriş işlemi gerçekleştirilemedi."
         )
+
+
+
+# BUTUN ISLEMLERI LISTELE
+@router.get("/", response_model=list[TransactionResponse])
+def get_all_transactions(
+    db: Session = Depends(get_db)
+):
+    transactions = db.query(Transaction).order_by(
+        Transaction.created_at.desc()
+    ).all()
+
+    return transactions
+""
