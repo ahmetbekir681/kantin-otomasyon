@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.exc import SQLAlchemyError, IntegrityError
 
 from backend.app.core.database import get_db
+from sqlalchemy import func
 from backend.app.models.account import Account
 from backend.app.models.student import Student
 from backend.app.models.card import Card
@@ -410,3 +411,58 @@ def filter_transactions(
     ).all()
 
     return transactions
+
+# GUNLUK ISLEM RAPORU
+@router.get("/report/daily")
+def get_daily_report(
+    report_date: date,
+    db: Session = Depends(get_db)
+):
+    # Seçilen günün başlangıcı ve bitişi
+    start_datetime = datetime.combine(
+        report_date,
+        time.min
+    )
+
+    end_datetime = datetime.combine(
+        report_date + timedelta(days=1),
+        time.min
+    )
+
+    # Seçilen güne ait işlemler
+    daily_transactions = db.query(Transaction).filter(
+        Transaction.created_at >= start_datetime,
+        Transaction.created_at < end_datetime
+    )
+
+    # Para yükleme toplamı ve sayısı
+    deposit_count, deposit_total = daily_transactions.with_entities(
+        func.count(Transaction.id),
+        func.coalesce(func.sum(Transaction.amount), 0)
+    ).filter(
+        Transaction.transaction_type == "DEPOSIT"
+    ).first()
+
+    # Alışveriş toplamı ve sayısı
+    purchase_count, purchase_total = daily_transactions.with_entities(
+        func.count(Transaction.id),
+        func.coalesce(func.sum(Transaction.amount), 0)
+    ).filter(
+        Transaction.transaction_type == "PURCHASE"
+    ).first()
+
+    # Günlük toplam işlem sayısı
+    total_transactions = daily_transactions.count()
+
+    # Net para hareketi
+    net_amount = deposit_total - purchase_total
+
+    return {
+        "report_date": report_date,
+        "total_transactions": total_transactions,
+        "deposit_count": deposit_count,
+        "deposit_total": deposit_total,
+        "purchase_count": purchase_count,
+        "purchase_total": purchase_total,
+        "net_amount": net_amount
+    }
