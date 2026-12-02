@@ -1,4 +1,4 @@
-
+from backend.app.api import auth
 from fastapi import FastAPI
 
 from backend.app.api.students import router as students_router
@@ -14,7 +14,7 @@ app = FastAPI(
 app.include_router(students_router)
 app.include_router(cards_router)
 app.include_router(transactions_router)
-
+app.include_router(auth.router)
 
 @app.get("/")
 def home():
