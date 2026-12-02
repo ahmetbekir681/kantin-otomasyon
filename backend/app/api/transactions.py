@@ -211,4 +211,44 @@ def get_all_transactions(
     ).all()
 
     return transactions
-""
+
+
+# OGRENCIYE GORE ISLEM GECMISI
+@router.get(
+    "/student/{student_id}",
+    response_model=list[TransactionResponse]
+)
+def get_student_transactions(
+    student_id: int,
+    db: Session = Depends(get_db)
+):
+    # 1. Öğrenciyi bul
+    student = db.query(Student).filter(
+        Student.id == student_id
+    ).first()
+
+    if student is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Öğrenci bulunamadı."
+        )
+
+    # 2. Öğrencinin hesabını bul
+    account = db.query(Account).filter(
+        Account.student_id == student_id
+    ).first()
+
+    if account is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Öğrenci hesabı bulunamadı."
+        )
+
+    # 3. Öğrencinin işlemlerini getir
+    transactions = db.query(Transaction).filter(
+        Transaction.account_id == account.id
+    ).order_by(
+        Transaction.created_at.desc()
+    ).all()
+
+    return transactions
