@@ -1,4 +1,4 @@
-
+from datetime import datetime, date, time, timedelta
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import SQLAlchemyError, IntegrityError
@@ -275,6 +275,45 @@ def get_transactions_by_type(
     # İşlemleri getir
     transactions = db.query(Transaction).filter(
         Transaction.transaction_type == transaction_type
+    ).order_by(
+        Transaction.created_at.desc()
+    ).all()
+
+    return transactions
+
+
+# TARIH ARALIGINA GORE ISLEM FILTRELEME
+@router.get(
+    "/date-range",
+    response_model=list[TransactionResponse]
+)
+def get_transactions_by_date(
+    start_date: date,
+    end_date: date,
+    db: Session = Depends(get_db)
+):
+    # Tarih kontrolü
+    if start_date > end_date:
+        raise HTTPException(
+            status_code=400,
+            detail="Başlangıç tarihi bitiş tarihinden sonra olamaz."
+        )
+
+    # Bitiş gününün tamamını kapsa
+    start_datetime = datetime.combine(
+        start_date,
+        time.min
+    )
+
+    end_datetime = datetime.combine(
+        end_date + timedelta(days=1),
+        time.min
+    )
+
+    # İşlemleri getir
+    transactions = db.query(Transaction).filter(
+        Transaction.created_at >= start_datetime,
+        Transaction.created_at < end_datetime
     ).order_by(
         Transaction.created_at.desc()
     ).all()
