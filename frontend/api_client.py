@@ -17,6 +17,7 @@ class APIClient:
 
     def login(self, username, password):
         url = f"{self.base_url}/auth/login"
+
         data = {
             "username": username,
             "password": password
@@ -31,6 +32,7 @@ class APIClient:
 
                 payload = self.token.split(".")[1]
                 payload += "=" * (-len(payload) % 4)
+
                 decoded = base64.urlsafe_b64decode(payload)
                 token_data = json.loads(decoded)
 
@@ -54,6 +56,7 @@ class APIClient:
                 "success": False,
                 "message": "Backend sunucusuna bağlanılamadı."
             }
+
         except (ValueError, KeyError, IndexError):
             return {
                 "success": False,
@@ -117,6 +120,64 @@ class APIClient:
                 "success": False,
                 "message": response.json().get(
                     "detail", "Alışveriş işlemi başarısız."
+                )
+            }
+
+        except requests.RequestException:
+            return {
+                "success": False,
+                "message": "Backend sunucusuna bağlanılamadı."
+            }
+
+    # ÖĞRENCİLERİ GETİR
+    def get_students(self):
+        try:
+            response = requests.get(
+                f"{self.base_url}/students/",
+                headers=self.get_headers(),
+                timeout=10
+            )
+
+            if response.status_code == 200:
+                return {
+                    "success": True,
+                    "data": response.json()
+                }
+
+            return {
+                "success": False,
+                "message": response.json().get(
+                    "detail", "Öğrenciler alınamadı."
+                )
+            }
+
+        except requests.RequestException:
+            return {
+                "success": False,
+                "message": "Backend sunucusuna bağlanılamadı."
+            }
+
+    # YENİ ÖĞRENCİ EKLE
+    def create_student(self, first_name, last_name, classroom):
+        try:
+            response = requests.post(
+                f"{self.base_url}/students/",
+                json={
+                    "first_name": first_name,
+                    "last_name": last_name,
+                    "classroom": classroom
+                },
+                headers=self.get_headers(),
+                timeout=10
+            )
+
+            if response.status_code in (200, 201):
+                return {"success": True}
+
+            return {
+                "success": False,
+                "message": response.json().get(
+                    "detail", "Öğrenci eklenemedi."
                 )
             }
 

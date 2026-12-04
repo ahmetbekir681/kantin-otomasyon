@@ -221,7 +221,7 @@ class LoginWindow(QWidget):
             role = result["role"]
 
             if role == "ADMIN":
-                self.dashboard = AdminDashboard()
+                self.dashboard = AdminDashboard(self.api)
 
             elif role == "CANTEEN_STAFF":
                 self.dashboard = CanteenDashboard(self.api)

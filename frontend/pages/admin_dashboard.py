@@ -1,14 +1,19 @@
 
 from PySide6.QtWidgets import (
     QWidget, QLabel, QVBoxLayout, QHBoxLayout,
-    QPushButton, QFrame, QGridLayout
+    QPushButton, QFrame, QGridLayout, QMessageBox
 )
 from PySide6.QtCore import Qt
 
+from frontend.pages.student_management import StudentManagement
+
 
 class AdminDashboard(QWidget):
-    def __init__(self):
+    def __init__(self, api_client):
         super().__init__()
+
+        self.api = api_client
+        self.student_window = None
 
         self.setObjectName("adminDashboard")
         self.setWindowTitle("Kantin Otomasyonu - Yönetici Paneli")
@@ -33,14 +38,12 @@ class AdminDashboard(QWidget):
 
             QLabel#logo {
                 color: #FFFFFF;
-                background-color: transparent;
                 font-size: 21px;
                 font-weight: bold;
             }
 
             QLabel#menuTitle {
                 color: #91A4C2;
-                background-color: transparent;
                 font-size: 11px;
                 font-weight: bold;
             }
@@ -155,6 +158,25 @@ class AdminDashboard(QWidget):
 
         self.create_ui()
 
+    # ÖĞRENCİ YÖNETİMİ EKRANINI AÇ
+    def open_student_management(self):
+        try:
+            if self.student_window is None:
+                self.student_window = StudentManagement(self.api)
+
+            self.student_window.show()
+            self.student_window.raise_()
+            self.student_window.activateWindow()
+
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Öğrenci Yönetimi Hatası",
+                f"Öğrenci ekranı açılamadı:\n{error}"
+            )
+            print("ÖĞRENCİ YÖNETİMİ HATASI:", error)
+
+    # ARAYÜZ
     def create_ui(self):
         main_layout = QHBoxLayout()
         main_layout.setContentsMargins(0, 0, 0, 0)
@@ -178,7 +200,6 @@ class AdminDashboard(QWidget):
 
         menu_title = QLabel("ANA MENÜ")
         menu_title.setObjectName("menuTitle")
-
         side_layout.addWidget(menu_title)
 
         menu_items = [
@@ -194,6 +215,12 @@ class AdminDashboard(QWidget):
             button = QPushButton(item)
             button.setObjectName("menuButton")
             button.setCursor(Qt.PointingHandCursor)
+
+            if "Öğrenci Yönetimi" in item:
+                button.clicked.connect(
+                    self.open_student_management
+                )
+
             side_layout.addWidget(button)
 
         side_layout.addStretch()
@@ -201,7 +228,6 @@ class AdminDashboard(QWidget):
         logout_button = QPushButton("↪   Çıkış")
         logout_button.setObjectName("logoutButton")
         logout_button.setCursor(Qt.PointingHandCursor)
-
         side_layout.addWidget(logout_button)
 
         sidebar.setLayout(side_layout)
@@ -209,7 +235,6 @@ class AdminDashboard(QWidget):
         # SAĞ ANA ALAN
         content = QWidget()
         content_layout = QVBoxLayout()
-
         content_layout.setContentsMargins(35, 30, 35, 30)
         content_layout.setSpacing(22)
 
@@ -235,7 +260,6 @@ class AdminDashboard(QWidget):
 
         admin_label = QLabel("Yönetici")
         admin_label.setObjectName("adminLabel")
-
         header.addWidget(admin_label)
 
         content_layout.addLayout(header)
@@ -244,11 +268,12 @@ class AdminDashboard(QWidget):
         stats_layout = QGridLayout()
         stats_layout.setSpacing(16)
 
+        stats_layout.setColumnStretch(0, 1)
+        stats_layout.setColumnStretch(1, 1)
+
         stats = [
             ("TOPLAM ÖĞRENCİ", "0", "♙"),
-            ("KAYITLI KART", "0", "▣"),
-            ("GÜNLÜK İŞLEM", "0", "⇄"),
-            ("TOPLAM BAKİYE", "0,00 TL", "₺")
+            ("KAYITLI KART", "0", "▣")
         ]
 
         for index, (name, value, symbol) in enumerate(stats):
@@ -280,7 +305,6 @@ class AdminDashboard(QWidget):
         # HIZLI İŞLEMLER
         section_title = QLabel("Hızlı İşlemler")
         section_title.setObjectName("sectionTitle")
-
         content_layout.addWidget(section_title)
 
         actions_card = QFrame()
@@ -302,6 +326,11 @@ class AdminDashboard(QWidget):
             button.setObjectName("actionButton")
             button.setMinimumHeight(55)
             button.setCursor(Qt.PointingHandCursor)
+
+            if "Öğrenci Ekle" in action:
+                button.clicked.connect(
+                    self.open_student_management
+                )
 
             actions_layout.addWidget(
                 button,
