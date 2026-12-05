@@ -1,4 +1,5 @@
 
+from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import (
@@ -29,7 +30,6 @@ class Transaction(Base):
         nullable=True
     )
 
-
     account_id: Mapped[int] = mapped_column(
         Integer,
         ForeignKey("accounts.id"),
@@ -51,8 +51,25 @@ class Transaction(Base):
         nullable=True
     )
 
-    created_at: Mapped[DateTime] = mapped_column(
+    created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
         nullable=False
+    )
+
+    # IADE BILGILERI
+    reversed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
+    reversed_by_user_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("users.id"),
+        nullable=True
+    )
+
+    reversal_reason: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True
     )

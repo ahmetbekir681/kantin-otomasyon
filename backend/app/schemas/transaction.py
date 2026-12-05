@@ -51,7 +51,18 @@ class TransactionResponse(BaseModel):
     description: str | None
     created_at: datetime
 
-    # ISLEM GECMISINDE OGRENCI ADI
     student_name: str | None = None
 
+    # IADE BILGILERI
+    reversed_at: datetime | None = None
+    reversed_by_user_id: int | None = None
+    reversal_reason: str | None = None
+
     model_config = ConfigDict(from_attributes=True)
+
+
+class TransactionReverseRequest(BaseModel):
+    reason: str = Field(
+        min_length=3,
+        max_length=255
+    )

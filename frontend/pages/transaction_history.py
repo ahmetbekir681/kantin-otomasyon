@@ -1,8 +1,11 @@
 
+from decimal import Decimal, InvalidOperation
+
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QTableWidget, QTableWidgetItem,
-    QComboBox, QMessageBox, QHeaderView, QLineEdit
+    QComboBox, QMessageBox, QHeaderView, QLineEdit,
+    QInputDialog
 )
 from PySide6.QtCore import Qt
 
@@ -12,12 +15,29 @@ class TransactionHistory(QWidget):
         super().__init__()
 
         self.api = api_client
+        self.transactions = []
+        self.visible_transactions = []
 
         self.setWindowTitle("İşlem Geçmişi")
         self.resize(1100, 700)
 
         self.setup_ui()
         self.load_transactions()
+
+    def format_currency(self, amount):
+        try:
+            value = Decimal(str(amount))
+            formatted = f"{value:,.2f}"
+            formatted = (
+                formatted
+                .replace(",", "X")
+                .replace(".", ",")
+                .replace("X", ".")
+            )
+            return f"{formatted} TL"
+
+        except (InvalidOperation, ValueError, TypeError):
+            return "0,00 TL"
 
     def setup_ui(self):
         layout = QVBoxLayout(self)
@@ -71,23 +91,54 @@ class TransactionHistory(QWidget):
 
         layout.addLayout(filter_layout)
 
+        # IADE BUTONU
+        action_layout = QHBoxLayout()
+
         self.info_label = QLabel("Toplam işlem: 0")
         self.info_label.setStyleSheet("""
             font-size: 14px;
             font-weight: bold;
             color: #334155;
         """)
-        layout.addWidget(self.info_label)
+
+        self.refund_button = QPushButton("Seçili İşlemi İade Et")
+        self.refund_button.setEnabled(False)
+        self.refund_button.setStyleSheet("""
+            QPushButton {
+                background-color: #b91c1c;
+                color: white;
+                border: none;
+                padding: 9px 18px;
+                border-radius: 6px;
+                font-weight: bold;
+            }
+
+            QPushButton:hover {
+                background-color: #dc2626;
+            }
+
+            QPushButton:disabled {
+                background-color: #94a3b8;
+            }
+        """)
+        self.refund_button.clicked.connect(self.refund_selected_transaction)
+
+        action_layout.addWidget(self.info_label)
+        action_layout.addStretch()
+        action_layout.addWidget(self.refund_button)
+
+        layout.addLayout(action_layout)
 
         # ISLEM TABLOSU
         self.table = QTableWidget()
-        self.table.setColumnCount(6)
+        self.table.setColumnCount(7)
         self.table.setHorizontalHeaderLabels([
             "İşlem No",
             "Öğrenci",
             "Hesap No",
             "İşlem Türü",
             "Tutar (TL)",
+            "Durum",
             "Açıklama / Tarih"
         ])
 
@@ -103,7 +154,14 @@ class TransactionHistory(QWidget):
             QTableWidget.SelectionBehavior.SelectRows
         )
 
+        self.table.setSelectionMode(
+            QTableWidget.SelectionMode.SingleSelection
+        )
+
         self.table.setAlternatingRowColors(True)
+        self.table.itemSelectionChanged.connect(
+            self.update_refund_button
+        )
 
         layout.addWidget(self.table)
 
@@ -208,6 +266,7 @@ class TransactionHistory(QWidget):
 
     def show_transactions(self, transactions):
         self.table.setRowCount(0)
+        self.visible_transactions = list(transactions)
 
         for transaction in transactions:
             row = self.table.rowCount()
@@ -229,13 +288,27 @@ class TransactionHistory(QWidget):
             created_at = transaction.get("created_at", "")
             student_name = transaction.get("student_name") or "-"
 
+            reversed_at = transaction.get("reversed_at")
+            reversal_reason = transaction.get("reversal_reason")
+
+            if reversed_at:
+                status_text = "İade Edildi"
+                description_text = (
+                    f"{description} | {created_at} | "
+                    f"İade gerekçesi: {reversal_reason or '-'}"
+                )
+            else:
+                status_text = "Aktif"
+                description_text = f"{description} | {created_at}"
+
             values = [
                 transaction.get("id", ""),
                 student_name,
                 transaction.get("account_id", ""),
                 type_text,
-                f"{amount} TL",
-                f"{description} | {created_at}"
+                self.format_currency(amount),
+                status_text,
+                description_text
             ]
 
             for column, value in enumerate(values):
@@ -248,3 +321,147 @@ class TransactionHistory(QWidget):
         self.info_label.setText(
             f"Gösterilen işlem: {len(transactions)}"
         )
+
+        self.update_refund_button()
+
+    def update_refund_button(self):
+        selected_rows = self.table.selectionModel().selectedRows()
+
+        if not selected_rows:
+            self.refund_button.setEnabled(False)
+            return
+
+        row = selected_rows[0].row()
+
+        if row >= len(self.visible_transactions):
+            self.refund_button.setEnabled(False)
+            return
+
+        transaction = self.visible_transactions[row]
+
+        role = str(self.api.role or "").upper()
+        transaction_type = transaction.get("transaction_type")
+        already_reversed = transaction.get("reversed_at") is not None
+
+        can_refund_type = (
+            transaction_type == "PURCHASE"
+            or (
+                role == "ADMIN"
+                and transaction_type == "DEPOSIT"
+            )
+        )
+
+        self.refund_button.setEnabled(
+            role in ["ADMIN", "CANTEEN_STAFF"]
+            and can_refund_type
+            and not already_reversed
+        )
+
+    def refund_selected_transaction(self):
+        selected_rows = self.table.selectionModel().selectedRows()
+
+        if not selected_rows:
+            QMessageBox.warning(
+                self,
+                "Uyarı",
+                "Lütfen iade edilecek işlemi seçin."
+            )
+            return
+
+        row = selected_rows[0].row()
+
+        if row >= len(self.visible_transactions):
+            return
+
+        transaction = self.visible_transactions[row]
+
+        if transaction.get("reversed_at") is not None:
+            QMessageBox.warning(
+                self,
+                "Uyarı",
+                "Bu işlem daha önce iade edilmiş."
+            )
+            return
+
+        transaction_id = transaction.get("id")
+        transaction_type = transaction.get("transaction_type")
+        amount = self.format_currency(transaction.get("amount", 0))
+
+        role = str(self.api.role or "").upper()
+
+        if role == "CANTEEN_STAFF" and transaction_type != "PURCHASE":
+            QMessageBox.warning(
+                self,
+                "Yetki Hatası",
+                "Kantin personeli yalnızca alışveriş işlemlerini iade edebilir."
+            )
+            return
+
+        reason, accepted = QInputDialog.getText(
+            self,
+            "İade Gerekçesi",
+            "Bu işlemi neden iade ediyorsunuz?"
+        )
+
+        if not accepted:
+            return
+
+        reason = reason.strip()
+
+        if len(reason) < 3:
+            QMessageBox.warning(
+                self,
+                "Geçersiz Gerekçe",
+                "İade gerekçesi en az 3 karakter olmalıdır."
+            )
+            return
+
+        confirmation = QMessageBox.question(
+            self,
+            "İade Onayı",
+            (
+                f"İşlem No: {transaction_id}\n"
+                f"İşlem Tutarı: {amount}\n\n"
+                "Bu işlemi iade etmek istediğinize emin misiniz?"
+            ),
+            QMessageBox.StandardButton.Yes
+            | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No
+        )
+
+        if confirmation != QMessageBox.StandardButton.Yes:
+            return
+
+        self.refund_button.setEnabled(False)
+
+        result = self.api.reverse_transaction(
+            transaction_id,
+            reason
+        )
+
+        if not result.get("success"):
+            QMessageBox.warning(
+                self,
+                "İade Başarısız",
+                str(result.get(
+                    "message",
+                    "İade işlemi gerçekleştirilemedi."
+                ))
+            )
+            self.update_refund_button()
+            return
+
+        data = result.get("data", {})
+        new_balance = data.get("new_balance", 0)
+
+        QMessageBox.information(
+            self,
+            "İşlem Başarılı",
+            (
+                "İşlem başarıyla iade edildi.\n\n"
+                f"İade Tutarı: {amount}\n"
+                f"Yeni Bakiye: {self.format_currency(new_balance)}"
+            )
+        )
+
+        self.load_transactions()

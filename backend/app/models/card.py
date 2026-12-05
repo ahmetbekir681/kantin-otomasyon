@@ -20,9 +20,9 @@ class Card(Base):
         nullable=False
     )
 
-    student_id: Mapped[int] = mapped_column(
+    student_id: Mapped[int | None] = mapped_column(
         Integer,
         ForeignKey("students.id"),
         unique=True,
-        nullable=False
+        nullable=True
     )

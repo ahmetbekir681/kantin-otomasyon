@@ -179,15 +179,13 @@ class APIClient:
 
             return {
                 "success": False,
-                "message": response.json().get(
-                    "detail", "Kartlar alınamadı."
-                )
+                "message": f"HTTP {response.status_code}: {response.text}"
             }
 
-        except requests.RequestException:
+        except requests.RequestException as e:
             return {
                 "success": False,
-                "message": "Backend sunucusuna bağlanılamadı."
+                "message": f"Kart bağlantı hatası: {str(e)}"
             }
 
     # YENİ KART TANIMLA
@@ -287,17 +285,14 @@ class APIClient:
 
             return {
                 "success": False,
-                "message": response.json().get(
-                    "detail", "Öğrenciler alınamadı."
-                )
+                "message": f"HTTP {response.status_code}: {response.text}"
             }
 
-        except requests.RequestException:
+        except requests.RequestException as e:
             return {
                 "success": False,
-                "message": "Backend sunucusuna bağlanılamadı."
+                "message": f"Öğrenci bağlantı hatası: {str(e)}"
             }
-
     # YENİ ÖĞRENCİ EKLE
     def create_student(self, first_name, last_name, classroom):
         try:
@@ -320,6 +315,38 @@ class APIClient:
                 "message": response.json().get(
                     "detail", "Öğrenci eklenemedi."
                 )
+            }
+
+        except requests.RequestException:
+            return {
+                "success": False,
+                "message": "Backend sunucusuna bağlanılamadı."
+            }
+    # OGRENCI SIL - SADECE ADMIN
+    def delete_student(self, student_id):
+        try:
+            response = requests.delete(
+                f"{self.base_url}/students/{student_id}",
+                headers=self.get_headers(),
+                timeout=10
+            )
+
+            if response.status_code == 200:
+                return {
+                    "success": True,
+                    "data": response.json()
+                }
+
+            try:
+                message = response.json().get(
+                    "detail", "Öğrenci silinemedi."
+                )
+            except ValueError:
+                message = "Öğrenci silinemedi."
+
+            return {
+                "success": False,
+                "message": message
             }
 
         except requests.RequestException:
@@ -364,6 +391,38 @@ class APIClient:
                 "success": False,
                 "message": "Backend sunucusuna bağlanılamadı."
             }
+
+    # ISLEM IADE ET
+    def reverse_transaction(self, transaction_id, reason):
+        try:
+            response = requests.post(
+                f"{self.base_url}/transactions/{transaction_id}/reverse",
+                json={
+                    "reason": reason.strip()
+                },
+                headers=self.get_headers(),
+                timeout=10
+            )
+
+            if response.status_code == 200:
+                return {
+                    "success": True,
+                    "data": response.json()
+                }
+
+            return {
+                "success": False,
+                "message": response.json().get(
+                    "detail", "İade işlemi başarısız."
+                )
+            }
+
+        except requests.RequestException:
+            return {
+                "success": False,
+                "message": "Backend sunucusuna bağlanılamadı."
+            }
+
 
     # GENEL RAPOR
     def get_summary_report(self):

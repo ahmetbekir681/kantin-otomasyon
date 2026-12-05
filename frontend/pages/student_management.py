@@ -81,6 +81,7 @@ class StudentManagement(QWidget):
 
         self.api = api_client
         self.students = []
+        self.visible_students = []
 
         self.setWindowTitle("Öğrenci Yönetimi")
         self.resize(1000, 700)
@@ -126,6 +127,10 @@ class StudentManagement(QWidget):
                 background-color: #1D4ED8;
             }
 
+            QPushButton:disabled {
+                background-color: #94A3B8;
+            }
+
             QTableWidget {
                 background-color: white;
                 border: none;
@@ -155,7 +160,7 @@ class StudentManagement(QWidget):
         title.setObjectName("title")
 
         subtitle = QLabel(
-            "Öğrencileri görüntüleyin ve yeni öğrenci kaydedin."
+            "Öğrencileri görüntüleyin, yeni öğrenci kaydedin veya silin."
         )
 
         layout.addWidget(title)
@@ -180,8 +185,29 @@ class StudentManagement(QWidget):
             self.load_students
         )
 
+        self.delete_button = QPushButton("Öğrenciyi Sil")
+        self.delete_button.setEnabled(False)
+        self.delete_button.setStyleSheet("""
+            QPushButton {
+                background-color: #DC2626;
+                color: white;
+            }
+
+            QPushButton:hover {
+                background-color: #B91C1C;
+            }
+
+            QPushButton:disabled {
+                background-color: #94A3B8;
+            }
+        """)
+        self.delete_button.clicked.connect(
+            self.delete_selected_student
+        )
+
         top_layout.addWidget(self.search_input)
         top_layout.addWidget(add_button)
+        top_layout.addWidget(self.delete_button)
         top_layout.addWidget(refresh_button)
 
         layout.addLayout(top_layout)
@@ -204,18 +230,26 @@ class StudentManagement(QWidget):
         ])
 
         self.table.horizontalHeader().setSectionResizeMode(
-            QHeaderView.Stretch
+            QHeaderView.ResizeMode.Stretch
         )
 
         self.table.setEditTriggers(
-            QTableWidget.NoEditTriggers
+            QTableWidget.EditTrigger.NoEditTriggers
         )
 
         self.table.setSelectionBehavior(
-            QTableWidget.SelectRows
+            QTableWidget.SelectionBehavior.SelectRows
+        )
+
+        self.table.setSelectionMode(
+            QTableWidget.SelectionMode.SingleSelection
         )
 
         self.table.setAlternatingRowColors(True)
+
+        self.table.itemSelectionChanged.connect(
+            self.update_delete_button
+        )
 
         card_layout.addWidget(self.table)
         card.setLayout(card_layout)
@@ -241,9 +275,12 @@ class StudentManagement(QWidget):
 
     # TABLOYU DOLDUR
     def display_students(self, students):
-        self.table.setRowCount(len(students))
+        self.table.setRowCount(0)
+        self.visible_students = list(students)
 
         for row, student in enumerate(students):
+            self.table.insertRow(row)
+
             values = [
                 student.get("id", ""),
                 student.get("first_name", ""),
@@ -253,7 +290,7 @@ class StudentManagement(QWidget):
 
             for column, value in enumerate(values):
                 item = QTableWidgetItem(str(value))
-                item.setTextAlignment(Qt.AlignCenter)
+                item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
 
                 self.table.setItem(
                     row,
@@ -261,23 +298,103 @@ class StudentManagement(QWidget):
                     item
                 )
 
+        self.update_delete_button()
+
     # ÖĞRENCİ ARA
     def filter_students(self):
-        search = self.search_input.text().strip().lower()
+        search = self.search_input.text().strip().casefold()
 
         filtered = [
             student for student in self.students
             if search in (
                 str(student.get("first_name", "")) + " " +
                 str(student.get("last_name", ""))
-            ).lower()
+            ).casefold()
         ]
 
         self.display_students(filtered)
+
+    # SIL BUTONUNU KONTROL ET
+    def update_delete_button(self):
+        selected_rows = self.table.selectionModel().selectedRows()
+
+        self.delete_button.setEnabled(
+            len(selected_rows) > 0
+        )
+
+    # SECILEN OGRENCIYI SIL
+    def delete_selected_student(self):
+        selected_rows = self.table.selectionModel().selectedRows()
+
+        if not selected_rows:
+            QMessageBox.warning(
+                self,
+                "Uyarı",
+                "Lütfen silmek istediğiniz öğrenciyi seçin."
+            )
+            return
+
+        row = selected_rows[0].row()
+
+        if row >= len(self.visible_students):
+            return
+
+        student = self.visible_students[row]
+
+        student_id = student.get("id")
+        first_name = student.get("first_name", "")
+        last_name = student.get("last_name", "")
+        classroom = student.get("classroom", "")
+
+        confirmation = QMessageBox.question(
+            self,
+            "Öğrenci Silme Onayı",
+            (
+                f"{first_name} {last_name} ({classroom}) "
+                "öğrencisini silmek istediğinize emin misiniz?\n\n"
+                "Öğrencinin hesabı ve işlem geçmişi de silinecek. "
+                "Bağlı RFID kartı ise korunarak boşa çıkarılacak.\n\n"
+                "Bu işlem geri alınamaz."
+            ),
+            QMessageBox.StandardButton.Yes
+            | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No
+        )
+
+        if confirmation != QMessageBox.StandardButton.Yes:
+            return
+
+        self.delete_button.setEnabled(False)
+
+        result = self.api.delete_student(student_id)
+
+        if not result.get("success"):
+            QMessageBox.warning(
+                self,
+                "Silme Başarısız",
+                str(result.get(
+                    "message",
+                    "Öğrenci silinemedi."
+                ))
+            )
+            self.update_delete_button()
+            return
+
+        QMessageBox.information(
+            self,
+            "Başarılı",
+            (
+                f"{first_name} {last_name} başarıyla silindi.\n\n"
+                "RFID kartı sistemde korunarak boşa çıkarıldı. "
+                "Başka bir öğrenciye atanabilir."
+            )
+        )
+
+        self.load_students()
 
     # YENİ ÖĞRENCİ EKLEME PENCERESİ
     def open_add_dialog(self):
         dialog = AddStudentDialog(self.api)
 
-        if dialog.exec() == QDialog.Accepted:
+        if dialog.exec() == QDialog.DialogCode.Accepted:
             self.load_students()

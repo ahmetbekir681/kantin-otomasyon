@@ -10,6 +10,6 @@ class CardCreate(BaseModel):
 class CardResponse(BaseModel):
     id: int
     card_uid: str
-    student_id: int
+    student_id: int | None = None
 
     model_config = ConfigDict(from_attributes=True)

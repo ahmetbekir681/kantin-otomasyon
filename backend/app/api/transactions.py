@@ -1,5 +1,5 @@
 
-from datetime import datetime, date, time, timedelta
+from datetime import datetime, date, time, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -16,7 +16,8 @@ from backend.app.models.transaction import Transaction
 from backend.app.schemas.transaction import (
     DepositRequest,
     PurchaseRequest,
-    TransactionResponse
+    TransactionResponse,
+    TransactionReverseRequest
 )
 
 
@@ -200,6 +201,112 @@ def purchase(
         )
 
 
+# ISLEM IADE ET - ADMIN VE CANTEEN_STAFF
+@router.post("/{transaction_id}/reverse")
+def reverse_transaction(
+    transaction_id: int,
+    reverse_data: TransactionReverseRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_roles("ADMIN", "CANTEEN_STAFF")
+    )
+):
+    try:
+        reason = reverse_data.reason.strip()
+
+        if len(reason) < 3:
+            raise HTTPException(
+                status_code=400,
+                detail="İade gerekçesi en az 3 karakter olmalıdır."
+            )
+
+        transaction = db.query(Transaction).filter(
+            Transaction.id == transaction_id
+        ).with_for_update().first()
+
+        if transaction is None:
+            raise HTTPException(
+                status_code=404,
+                detail="İşlem bulunamadı."
+            )
+
+        if transaction.reversed_at is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="Bu işlem daha önce iade edilmiş."
+            )
+
+        role = str(current_user.role).upper()
+
+        if role == "CANTEEN_STAFF" and transaction.transaction_type != "PURCHASE":
+            raise HTTPException(
+                status_code=403,
+                detail="Kantin personeli yalnızca alışveriş işlemlerini iade edebilir."
+            )
+
+        if transaction.transaction_type not in ["DEPOSIT", "PURCHASE"]:
+            raise HTTPException(
+                status_code=400,
+                detail="Bu işlem türü iade edilemez."
+            )
+
+        account = db.query(Account).filter(
+            Account.id == transaction.account_id
+        ).with_for_update().first()
+
+        if account is None:
+            raise HTTPException(
+                status_code=404,
+                detail="İşleme ait hesap bulunamadı."
+            )
+
+        if transaction.transaction_type == "DEPOSIT":
+            if account.balance < transaction.amount:
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        "Para yüklemesi iade edilemedi. "
+                        "Öğrencinin mevcut bakiyesi iade tutarından düşük."
+                    )
+                )
+
+            account.balance -= transaction.amount
+
+        elif transaction.transaction_type == "PURCHASE":
+            account.balance += transaction.amount
+
+        transaction.reversed_at = datetime.now(timezone.utc)
+        transaction.reversed_by_user_id = current_user.id
+        transaction.reversal_reason = reason
+
+        db.commit()
+
+        db.refresh(account)
+        db.refresh(transaction)
+
+        return {
+            "message": "İşlem başarıyla iade edildi.",
+            "transaction_id": transaction.id,
+            "transaction_type": transaction.transaction_type,
+            "refunded_amount": transaction.amount,
+            "reversed_at": transaction.reversed_at,
+            "reversed_by_user_id": transaction.reversed_by_user_id,
+            "reversal_reason": transaction.reversal_reason,
+            "new_balance": account.balance
+        }
+
+    except HTTPException:
+        db.rollback()
+        raise
+
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="İade işlemi gerçekleştirilemedi."
+        )
+
+
 # BUTUN ISLEMLERI LISTELE - SADECE ADMIN
 @router.get("/", response_model=list[TransactionResponse])
 def get_all_transactions(
@@ -279,7 +386,7 @@ def get_transactions_by_type(
     return transactions
 
 
-# TARIH ARALIGINA GORE ISLEM FILTRELEME - MEVCUT ENDPOINT
+# TARIH ARALIGINA GORE ISLEM FILTRELEME
 @router.get(
     "/date-range",
     response_model=list[TransactionResponse]
@@ -312,8 +419,8 @@ def get_transactions_by_date(
     return transactions
 
 
-
 # ISIM VE ISLEM TURUNE GORE BIRLESIK FILTRELEME
+# ADMIN TUM ISLEMLERI, CANTEEN_STAFF SADECE ALISVERISLERI GORUR
 @router.get(
     "/filter",
     response_model=list[TransactionResponse]
@@ -322,7 +429,9 @@ def filter_transactions(
     student_name: str | None = None,
     transaction_type: str | None = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN"))
+    current_user: User = Depends(
+        require_roles("ADMIN", "CANTEEN_STAFF")
+    )
 ):
     query = (
         db.query(Transaction, Student.first_name, Student.last_name)
@@ -330,7 +439,13 @@ def filter_transactions(
         .join(Student, Account.student_id == Student.id)
     )
 
-    # OGRENCI ADI VEYA SOYADINA GORE ARAMA
+    role = str(current_user.role).upper()
+
+    if role == "CANTEEN_STAFF":
+        query = query.filter(
+            Transaction.transaction_type == "PURCHASE"
+        )
+
     if student_name and student_name.strip():
         search_text = f"%{student_name.strip()}%"
 
@@ -344,7 +459,6 @@ def filter_transactions(
             )
         )
 
-    # ISLEM TURUNE GORE FILTRELEME
     if transaction_type:
         transaction_type = transaction_type.strip().upper()
 
@@ -352,6 +466,12 @@ def filter_transactions(
             raise HTTPException(
                 status_code=400,
                 detail="Geçersiz işlem türü. DEPOSIT veya PURCHASE kullanın."
+            )
+
+        if role == "CANTEEN_STAFF" and transaction_type != "PURCHASE":
+            raise HTTPException(
+                status_code=403,
+                detail="Kantin personeli para yükleme işlemlerini görüntüleyemez."
             )
 
         query = query.filter(
@@ -362,7 +482,6 @@ def filter_transactions(
         Transaction.created_at.desc()
     ).all()
 
-    # OGRENCI ADINI ISLEM BILGISINE EKLE
     transactions = []
 
     for transaction, first_name, last_name in results:
@@ -373,11 +492,13 @@ def filter_transactions(
             "amount": transaction.amount,
             "description": transaction.description,
             "created_at": transaction.created_at,
-            "student_name": f"{first_name} {last_name}"
+            "student_name": f"{first_name} {last_name}",
+            "reversed_at": transaction.reversed_at,
+            "reversed_by_user_id": transaction.reversed_by_user_id,
+            "reversal_reason": transaction.reversal_reason
         })
 
     return transactions
-
 
 
 # GUNLUK ISLEM RAPORU - SADECE ADMIN
@@ -395,7 +516,8 @@ def get_daily_report(
 
     daily_transactions = db.query(Transaction).filter(
         Transaction.created_at >= start_datetime,
-        Transaction.created_at < end_datetime
+        Transaction.created_at < end_datetime,
+        Transaction.reversed_at.is_(None)
     )
 
     deposit_count, deposit_total = daily_transactions.with_entities(
@@ -455,7 +577,8 @@ def get_monthly_report(
 
     monthly_transactions = db.query(Transaction).filter(
         Transaction.created_at >= start_datetime,
-        Transaction.created_at < end_datetime
+        Transaction.created_at < end_datetime,
+        Transaction.reversed_at.is_(None)
     )
 
     deposit_count, deposit_total = monthly_transactions.with_entities(
@@ -486,37 +609,35 @@ def get_monthly_report(
         "net_amount": net_amount
     }
 
+
 # GENEL FINANSAL RAPOR - SADECE ADMIN
 @router.get("/report/summary")
 def get_summary_report(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("ADMIN"))
 ):
-    # TOPLAM YUKLENEN PARA
     total_deposit = db.query(
         func.coalesce(func.sum(Transaction.amount), 0)
     ).filter(
-        Transaction.transaction_type == "DEPOSIT"
+        Transaction.transaction_type == "DEPOSIT",
+        Transaction.reversed_at.is_(None)
     ).scalar()
 
-    # TOPLAM HARCANAN PARA
     total_purchase = db.query(
         func.coalesce(func.sum(Transaction.amount), 0)
     ).filter(
-        Transaction.transaction_type == "PURCHASE"
+        Transaction.transaction_type == "PURCHASE",
+        Transaction.reversed_at.is_(None)
     ).scalar()
 
-    # SISTEMDEKI TOPLAM BAKIYE
     total_balance = db.query(
         func.coalesce(func.sum(Account.balance), 0)
     ).scalar()
 
-    # TOPLAM OGRENCI
     total_students = db.query(
         func.count(Student.id)
     ).scalar()
 
-    # KAYITLI KART SAYISI
     total_cards = db.query(
         func.count(Card.id)
     ).scalar()
@@ -529,6 +650,7 @@ def get_summary_report(
         "total_cards": total_cards
     }
 
+
 # GECEN AYIN EN COK ALISVERIS YAPAN OGRENCISI - SADECE ADMIN
 @router.get("/report/top-spender")
 def get_last_month_top_spender(
@@ -537,7 +659,6 @@ def get_last_month_top_spender(
 ):
     now = datetime.now()
 
-    # Geçen ayın başlangıcı
     this_month_start = datetime(now.year, now.month, 1)
 
     if now.month == 1:
@@ -545,7 +666,6 @@ def get_last_month_top_spender(
     else:
         last_month_start = datetime(now.year, now.month - 1, 1)
 
-    # Öğrencilerin geçen ayki toplam alışveriş tutarları
     result = db.query(
         Student.id.label("student_id"),
         Student.first_name,
@@ -561,7 +681,8 @@ def get_last_month_top_spender(
     ).filter(
         Transaction.transaction_type == "PURCHASE",
         Transaction.created_at >= last_month_start,
-        Transaction.created_at < this_month_start
+        Transaction.created_at < this_month_start,
+        Transaction.reversed_at.is_(None)
     ).group_by(
         Student.id,
         Student.first_name,

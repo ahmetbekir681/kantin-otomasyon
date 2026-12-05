@@ -1,4 +1,4 @@
-
+from sqlalchemy import text
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
@@ -11,6 +11,8 @@ from backend.app.schemas.student import (
     StudentCreate,
     StudentResponse
 )
+from backend.app.models.card import Card
+from backend.app.models.transaction import Transaction
 
 router = APIRouter(
     prefix="/students",
@@ -78,3 +80,75 @@ def get_student(
         )
 
     return student
+
+
+# OGRENCI SIL - SADECE ADMIN
+@router.delete("/{student_id}")
+def delete_student(
+    student_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("ADMIN"))
+):
+    try:
+        student = db.query(Student).filter(
+            Student.id == student_id
+        ).first()
+
+        if student is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Öğrenci bulunamadı."
+            )
+
+        account = db.query(Account).filter(
+            Account.student_id == student_id
+        ).first()
+
+        # KARTI SILME, SADECE OGRENCIDEN AYIR
+        db.query(Card).filter(
+            Card.student_id == student_id
+        ).update(
+            {Card.student_id: None},
+            synchronize_session=False
+        )
+        # KART ATAMA GECMISINI SIL
+        db.execute(
+            text("""
+                DELETE FROM card_assignments
+                WHERE student_id = :student_id
+            """),
+            {"student_id": student_id}
+        )
+
+        # HESABA AIT ISLEMLERI SIL
+        if account is not None:
+            db.query(Transaction).filter(
+                Transaction.account_id == account.id
+            ).delete(synchronize_session=False)
+
+            db.delete(account)
+
+        # OGRENCIYI SIL
+        db.delete(student)
+
+        db.commit()
+
+        return {
+            "message": "Öğrenci ve ilişkili kayıtları silindi. Kart boşa çıkarıldı.",
+            "student_id": student_id
+        }
+
+    except HTTPException:
+        db.rollback()
+        raise
+
+    except Exception:
+        import traceback
+        traceback.print_exc()
+
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Öğrenci silme işlemi gerçekleştirilemedi."
+        )
