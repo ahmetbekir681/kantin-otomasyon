@@ -68,16 +68,11 @@ class LoginWindow(QWidget):
                 padding: 14px;
                 color: #172B4D;
                 font-size: 14px;
-                selection-background-color: #2563EB;
             }
 
             QLineEdit:focus {
                 border: 1px solid #2563EB;
                 background-color: #FFFFFF;
-            }
-
-            QLineEdit::placeholder {
-                color: #94A3B8;
             }
 
             QPushButton#loginButton {
@@ -113,7 +108,6 @@ class LoginWindow(QWidget):
 
         main_layout.addStretch()
 
-        # ÜST LOGO
         logo = QLabel("KANTİN KART SİSTEMİ")
         logo.setObjectName("logo")
         logo.setAlignment(Qt.AlignCenter)
@@ -121,7 +115,6 @@ class LoginWindow(QWidget):
         main_layout.addWidget(logo)
         main_layout.addSpacing(25)
 
-        # GİRİŞ KARTI
         card = QFrame()
         card.setObjectName("loginCard")
 
@@ -129,7 +122,6 @@ class LoginWindow(QWidget):
         card_layout.setContentsMargins(35, 38, 35, 35)
         card_layout.setSpacing(15)
 
-        # BAŞLIK
         title = QLabel("Hoş Geldiniz")
         title.setObjectName("mainTitle")
         title.setAlignment(Qt.AlignCenter)
@@ -144,7 +136,6 @@ class LoginWindow(QWidget):
         card_layout.addWidget(subtitle)
         card_layout.addSpacing(20)
 
-        # KULLANICI ADI
         username_label = QLabel("KULLANICI ADI")
         username_label.setObjectName("fieldLabel")
 
@@ -152,11 +143,13 @@ class LoginWindow(QWidget):
         self.username_input.setPlaceholderText(
             "Kullanıcı adınızı girin"
         )
+        self.username_input.returnPressed.connect(
+            self.handle_login
+        )
 
         card_layout.addWidget(username_label)
         card_layout.addWidget(self.username_input)
 
-        # ŞİFRE
         password_label = QLabel("ŞİFRE")
         password_label.setObjectName("fieldLabel")
 
@@ -165,13 +158,15 @@ class LoginWindow(QWidget):
             "Şifrenizi girin"
         )
         self.password_input.setEchoMode(QLineEdit.Password)
+        self.password_input.returnPressed.connect(
+            self.handle_login
+        )
 
         card_layout.addWidget(password_label)
         card_layout.addWidget(self.password_input)
 
         card_layout.addSpacing(15)
 
-        # GİRİŞ BUTONU
         self.login_button = QPushButton("GİRİŞ YAP  →")
         self.login_button.setObjectName("loginButton")
         self.login_button.setCursor(Qt.PointingHandCursor)
@@ -184,7 +179,6 @@ class LoginWindow(QWidget):
         main_layout.addWidget(card)
         main_layout.addSpacing(25)
 
-        # ALT BİLGİ
         footer = QLabel(
             "Güvenli • Hızlı • Kolay Yönetim\n"
             "Kantin Kart Otomasyon Sistemi"
@@ -217,29 +211,54 @@ class LoginWindow(QWidget):
         self.login_button.setEnabled(True)
         self.login_button.setText("GİRİŞ YAP  →")
 
-        if result["success"]:
-            role = result["role"]
-
-            if role == "ADMIN":
-                self.dashboard = AdminDashboard(self.api)
-
-            elif role == "CANTEEN_STAFF":
-                self.dashboard = CanteenDashboard(self.api)
-
-            else:
-                QMessageBox.warning(
-                    self,
-                    "Hata",
-                    "Geçersiz kullanıcı rolü."
-                )
-                return
-
-            self.dashboard.show()
-            self.close()
-
-        else:
+        if not result["success"]:
             QMessageBox.warning(
                 self,
                 "Giriş Başarısız",
                 result["message"]
             )
+            return
+
+        role = result["role"]
+
+        if role == "ADMIN":
+            self.dashboard = AdminDashboard(self.api)
+
+        elif role == "CANTEEN_STAFF":
+            self.dashboard = CanteenDashboard(self.api)
+
+        else:
+            self.api.clear_session()
+
+            QMessageBox.warning(
+                self,
+                "Hata",
+                "Geçersiz kullanıcı rolü."
+            )
+            return
+
+        # DASHBOARD'A LOGOUT CALLBACK VER
+        self.dashboard.logout_callback = self.handle_logout
+
+        self.dashboard.show()
+        self.hide()
+
+    def handle_logout(self):
+        # TOKEN VE ROLU TEMIZLE
+        self.api.clear_session()
+
+        # ESKI DASHBOARD REFERANSINI TEMIZLE
+        old_dashboard = self.dashboard
+        self.dashboard = None
+
+        if old_dashboard is not None:
+            old_dashboard.close()
+
+        # GIRIS EKRANINI HAZIRLA
+        self.password_input.clear()
+        self.username_input.clear()
+
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        self.username_input.setFocus()

@@ -129,7 +129,7 @@ class APIClient:
                 "message": "Backend sunucusuna bağlanılamadı."
             }
 
-    # PARA YUKLEME - SADECE ADMIN
+    # PARA YÜKLEME - SADECE ADMIN
     def deposit(self, student_id, amount, description=None):
         try:
             response = requests.post(
@@ -153,6 +153,114 @@ class APIClient:
                 "success": False,
                 "message": response.json().get(
                     "detail", "Para yükleme işlemi başarısız."
+                )
+            }
+
+        except requests.RequestException:
+            return {
+                "success": False,
+                "message": "Backend sunucusuna bağlanılamadı."
+            }
+
+    # KARTLARI GETİR
+    def get_cards(self):
+        try:
+            response = requests.get(
+                f"{self.base_url}/cards/",
+                headers=self.get_headers(),
+                timeout=10
+            )
+
+            if response.status_code == 200:
+                return {
+                    "success": True,
+                    "data": response.json()
+                }
+
+            return {
+                "success": False,
+                "message": response.json().get(
+                    "detail", "Kartlar alınamadı."
+                )
+            }
+
+        except requests.RequestException:
+            return {
+                "success": False,
+                "message": "Backend sunucusuna bağlanılamadı."
+            }
+
+    # YENİ KART TANIMLA
+    def create_card(self, card_uid, student_id):
+        try:
+            response = requests.post(
+                f"{self.base_url}/cards/",
+                json={
+                    "card_uid": card_uid.strip().upper(),
+                    "student_id": student_id
+                },
+                headers=self.get_headers(),
+                timeout=10
+            )
+
+            if response.status_code == 201:
+                return {"success": True, "data": response.json()}
+
+            return {
+                "success": False,
+                "message": response.json().get(
+                    "detail", "Kart tanımlanamadı."
+                )
+            }
+
+        except requests.RequestException:
+            return {
+                "success": False,
+                "message": "Backend sunucusuna bağlanılamadı."
+            }
+
+    # KART DEVRET
+    def transfer_card(self, card_id, new_student_id):
+        try:
+            response = requests.put(
+                f"{self.base_url}/cards/transfer/{card_id}",
+                json={"new_student_id": new_student_id},
+                headers=self.get_headers(),
+                timeout=10
+            )
+
+            if response.status_code == 200:
+                return {"success": True, "data": response.json()}
+
+            return {
+                "success": False,
+                "message": response.json().get(
+                    "detail", "Kart devredilemedi."
+                )
+            }
+
+        except requests.RequestException:
+            return {
+                "success": False,
+                "message": "Backend sunucusuna bağlanılamadı."
+            }
+
+    # KART SİL
+    def delete_card(self, card_id):
+        try:
+            response = requests.delete(
+                f"{self.base_url}/cards/{card_id}",
+                headers=self.get_headers(),
+                timeout=10
+            )
+
+            if response.status_code == 200:
+                return {"success": True}
+
+            return {
+                "success": False,
+                "message": response.json().get(
+                    "detail", "Kart silinemedi."
                 )
             }
 
@@ -219,3 +327,135 @@ class APIClient:
                 "success": False,
                 "message": "Backend sunucusuna bağlanılamadı."
             }
+
+    # İŞLEM GEÇMİŞİNİ GETİR - SADECE ADMIN
+    def get_transactions(self, student_name=None, transaction_type=None):
+        try:
+            params = {}
+
+            if student_name and student_name.strip():
+                params["student_name"] = student_name.strip()
+
+            if transaction_type:
+                params["transaction_type"] = transaction_type
+
+            response = requests.get(
+                f"{self.base_url}/transactions/filter",
+                params=params,
+                headers=self.get_headers(),
+                timeout=10
+            )
+
+            if response.status_code == 200:
+                return {
+                    "success": True,
+                    "data": response.json()
+                }
+
+            return {
+                "success": False,
+                "message": response.json().get(
+                    "detail", "İşlemler alınamadı."
+                )
+            }
+
+        except requests.RequestException:
+            return {
+                "success": False,
+                "message": "Backend sunucusuna bağlanılamadı."
+            }
+
+    # GENEL RAPOR
+    def get_summary_report(self):
+        try:
+            response = requests.get(
+                f"{self.base_url}/transactions/report/summary",
+                headers=self.get_headers(),
+                timeout=10
+            )
+
+            if response.status_code == 200:
+                return {
+                    "success": True,
+                    "data": response.json()
+                }
+
+            return {
+                "success": False,
+                "message": response.json().get(
+                    "detail", "Genel rapor alınamadı."
+                )
+            }
+
+        except requests.RequestException:
+            return {
+                "success": False,
+                "message": "Backend sunucusuna bağlanılamadı."
+            }
+
+    # GUNLUK RAPOR
+    def get_daily_report(self, report_date):
+        try:
+            response = requests.get(
+                f"{self.base_url}/transactions/report/daily",
+                params={"report_date": report_date},
+                headers=self.get_headers(),
+                timeout=10
+            )
+
+            if response.status_code == 200:
+                return {
+                    "success": True,
+                    "data": response.json()
+                }
+
+            return {
+                "success": False,
+                "message": response.json().get(
+                    "detail", "Günlük rapor alınamadı."
+                )
+            }
+
+        except requests.RequestException:
+            return {
+                "success": False,
+                "message": "Backend sunucusuna bağlanılamadı."
+            }
+
+    # AYLIK RAPOR
+    def get_monthly_report(self, year, month):
+        try:
+            response = requests.get(
+                f"{self.base_url}/transactions/report/monthly",
+                params={
+                    "year": year,
+                    "month": month
+                },
+                headers=self.get_headers(),
+                timeout=10
+            )
+
+            if response.status_code == 200:
+                return {
+                    "success": True,
+                    "data": response.json()
+                }
+
+            return {
+                "success": False,
+                "message": response.json().get(
+                    "detail", "Aylık rapor alınamadı."
+                )
+            }
+
+        except requests.RequestException:
+            return {
+                "success": False,
+                "message": "Backend sunucusuna bağlanılamadı."
+            }
+
+    # OTURUMU TEMIZLE
+    def clear_session(self):
+        self.token = None
+        self.role = None
+

@@ -1,4 +1,4 @@
-from frontend.pages.deposit_management import DepositManagement
+
 from PySide6.QtWidgets import (
     QWidget, QLabel, QVBoxLayout, QHBoxLayout,
     QPushButton, QFrame, QGridLayout, QMessageBox
@@ -6,6 +6,10 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt
 
 from frontend.pages.student_management import StudentManagement
+from frontend.pages.deposit_management import DepositManagement
+from frontend.pages.card_management import CardManagement
+from frontend.pages.transaction_history import TransactionHistory
+from frontend.pages.report_management import ReportManagement
 
 
 class AdminDashboard(QWidget):
@@ -13,8 +17,13 @@ class AdminDashboard(QWidget):
         super().__init__()
 
         self.api = api_client
+
         self.student_window = None
         self.deposit_window = None
+        self.card_window = None
+        self.transaction_window = None
+        self.report_window = None
+        self.logout_callback = None
 
         self.setObjectName("adminDashboard")
         self.setWindowTitle("Kantin Otomasyonu - Yönetici Paneli")
@@ -159,7 +168,7 @@ class AdminDashboard(QWidget):
 
         self.create_ui()
 
-    # ÖĞRENCİ YÖNETİMİ EKRANINI AÇ
+    # OGRENCI YONETIMI
     def open_student_management(self):
         try:
             if self.student_window is None:
@@ -176,7 +185,8 @@ class AdminDashboard(QWidget):
                 f"Öğrenci ekranı açılamadı:\n{error}"
             )
             print("ÖĞRENCİ YÖNETİMİ HATASI:", error)
-    # PARA YÜKLEME EKRANINI AÇ
+
+    # PARA YUKLEME
     def open_deposit_management(self):
         try:
             if self.deposit_window is None:
@@ -194,14 +204,81 @@ class AdminDashboard(QWidget):
             )
             print("PARA YÜKLEME HATASI:", error)
 
+    # KART YONETIMI
+    def open_card_management(self):
+        try:
+            if self.card_window is None:
+                self.card_window = CardManagement(self.api)
 
-    # ARAYÜZ
+            self.card_window.show()
+            self.card_window.raise_()
+            self.card_window.activateWindow()
+
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Kart Yönetimi Hatası",
+                f"Kart ekranı açılamadı:\n{error}"
+            )
+            print("KART YÖNETİMİ HATASI:", error)
+
+    # ISLEM GECMISI
+    def open_transaction_history(self):
+        try:
+            if self.transaction_window is None:
+                self.transaction_window = TransactionHistory(self.api)
+
+            self.transaction_window.show()
+            self.transaction_window.raise_()
+            self.transaction_window.activateWindow()
+
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "İşlem Geçmişi Hatası",
+                f"İşlem geçmişi açılamadı:\n{error}"
+            )
+            print("İŞLEM GEÇMİŞİ HATASI:", error)
+
+    # RAPORLAR
+    def open_report_management(self):
+        try:
+            if self.report_window is None:
+                self.report_window = ReportManagement(self.api)
+
+            self.report_window.load_summary()
+            self.report_window.show()
+            self.report_window.raise_()
+            self.report_window.activateWindow()
+
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Rapor Hatası",
+                f"Rapor ekranı açılamadı:\n{error}"
+            )
+            print("RAPOR HATASI:", error)
+
+    # CIKIS
+    def logout(self):
+        confirmation = QMessageBox.question(
+            self,
+            "Çıkış Onayı",
+            "Oturumunuzu kapatmak istediğinize emin misiniz?",
+            QMessageBox.Yes | QMessageBox.No
+        )
+
+        if confirmation == QMessageBox.Yes:
+            if self.logout_callback:
+                self.logout_callback()
+
+    # ANA ARAYUZ
     def create_ui(self):
         main_layout = QHBoxLayout()
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(0)
 
-        # SOL MENÜ
+        # SOL MENU
         sidebar = QFrame()
         sidebar.setObjectName("sidebar")
         sidebar.setFixedWidth(245)
@@ -236,32 +313,41 @@ class AdminDashboard(QWidget):
             button.setCursor(Qt.PointingHandCursor)
 
             if "Öğrenci Yönetimi" in item:
-                button.clicked.connect(
-                    self.open_student_management
-                )
-            if "Para Yükleme" in item:
-                button.clicked.connect(
-                    self.open_deposit_management
-                )
+                button.clicked.connect(self.open_student_management)
+
+            elif "Para Yükleme" in item:
+                button.clicked.connect(self.open_deposit_management)
+
+            elif "Kart İşlemleri" in item:
+                button.clicked.connect(self.open_card_management)
+
+            elif "İşlem Geçmişi" in item:
+                button.clicked.connect(self.open_transaction_history)
+
+            elif "Raporlar" in item:
+                button.clicked.connect(self.open_report_management)
 
             side_layout.addWidget(button)
 
         side_layout.addStretch()
 
+        # CIKIS BUTONU
         logout_button = QPushButton("↪   Çıkış")
         logout_button.setObjectName("logoutButton")
         logout_button.setCursor(Qt.PointingHandCursor)
+        logout_button.clicked.connect(self.logout)
+
         side_layout.addWidget(logout_button)
 
         sidebar.setLayout(side_layout)
 
-        # SAĞ ANA ALAN
+        # SAG ANA ALAN
         content = QWidget()
         content_layout = QVBoxLayout()
         content_layout.setContentsMargins(35, 30, 35, 30)
         content_layout.setSpacing(22)
 
-        # ÜST BAŞLIK
+        # UST BASLIK
         header = QHBoxLayout()
 
         title_area = QVBoxLayout()
@@ -287,7 +373,7 @@ class AdminDashboard(QWidget):
 
         content_layout.addLayout(header)
 
-        # İSTATİSTİK KARTLARI
+        # ISTATISTIK KARTLARI
         stats_layout = QGridLayout()
         stats_layout.setSpacing(16)
 
@@ -325,7 +411,7 @@ class AdminDashboard(QWidget):
 
         content_layout.addLayout(stats_layout)
 
-        # HIZLI İŞLEMLER
+        # HIZLI ISLEMLER
         section_title = QLabel("Hızlı İşlemler")
         section_title.setObjectName("sectionTitle")
         content_layout.addWidget(section_title)
@@ -351,13 +437,17 @@ class AdminDashboard(QWidget):
             button.setCursor(Qt.PointingHandCursor)
 
             if "Öğrenci Ekle" in action:
-                button.clicked.connect(
-                    self.open_student_management
-                )
-            if "Para Yükle" in action:
-                button.clicked.connect(
-                    self.open_deposit_management
-                )
+                button.clicked.connect(self.open_student_management)
+
+            elif "Para Yükle" in action:
+                button.clicked.connect(self.open_deposit_management)
+
+            elif "Kart Tanımla" in action:
+                button.clicked.connect(self.open_card_management)
+
+            elif "İşlemleri Görüntüle" in action:
+                button.clicked.connect(self.open_transaction_history)
+
             actions_layout.addWidget(
                 button,
                 index // 2,
@@ -367,7 +457,7 @@ class AdminDashboard(QWidget):
         actions_card.setLayout(actions_layout)
         content_layout.addWidget(actions_card)
 
-        # SİSTEM BİLGİSİ
+        # SISTEM BILGISI
         info_card = QFrame()
         info_card.setObjectName("contentCard")
 

@@ -1,7 +1,8 @@
 
 from decimal import Decimal
+from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 
 
 class DepositRequest(BaseModel):
@@ -41,9 +42,6 @@ class PurchaseRequest(BaseModel):
         max_length=36
     )
 
-from datetime import datetime
-from pydantic import ConfigDict
-
 
 class TransactionResponse(BaseModel):
     id: int
@@ -52,5 +50,8 @@ class TransactionResponse(BaseModel):
     amount: Decimal
     description: str | None
     created_at: datetime
+
+    # ISLEM GECMISINDE OGRENCI ADI
+    student_name: str | None = None
 
     model_config = ConfigDict(from_attributes=True)

@@ -4,7 +4,7 @@ from datetime import datetime, date, time, timedelta
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import SQLAlchemyError, IntegrityError
-from sqlalchemy import func
+from sqlalchemy import func, or_
 
 from backend.app.core.database import get_db
 from backend.app.core.dependencies import require_roles
@@ -18,6 +18,7 @@ from backend.app.schemas.transaction import (
     PurchaseRequest,
     TransactionResponse
 )
+
 
 router = APIRouter(
     prefix="/transactions",
@@ -278,7 +279,7 @@ def get_transactions_by_type(
     return transactions
 
 
-# TARIH ARALIGINA GORE ISLEM FILTRELEME - SADECE ADMIN
+# TARIH ARALIGINA GORE ISLEM FILTRELEME - MEVCUT ENDPOINT
 @router.get(
     "/date-range",
     response_model=list[TransactionResponse]
@@ -295,11 +296,7 @@ def get_transactions_by_date(
             detail="Başlangıç tarihi bitiş tarihinden sonra olamaz."
         )
 
-    start_datetime = datetime.combine(
-        start_date,
-        time.min
-    )
-
+    start_datetime = datetime.combine(start_date, time.min)
     end_datetime = datetime.combine(
         end_date + timedelta(days=1),
         time.min
@@ -315,53 +312,40 @@ def get_transactions_by_date(
     return transactions
 
 
-# BIRLESIK ISLEM FILTRELEME - SADECE ADMIN
+
+# ISIM VE ISLEM TURUNE GORE BIRLESIK FILTRELEME
 @router.get(
     "/filter",
     response_model=list[TransactionResponse]
 )
 def filter_transactions(
-    student_id: int | None = None,
+    student_name: str | None = None,
     transaction_type: str | None = None,
-    start_date: date | None = None,
-    end_date: date | None = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("ADMIN"))
 ):
-    if start_date and end_date and start_date > end_date:
-        raise HTTPException(
-            status_code=400,
-            detail="Başlangıç tarihi bitiş tarihinden sonra olamaz."
-        )
+    query = (
+        db.query(Transaction, Student.first_name, Student.last_name)
+        .join(Account, Transaction.account_id == Account.id)
+        .join(Student, Account.student_id == Student.id)
+    )
 
-    query = db.query(Transaction)
-
-    if student_id is not None:
-        student = db.query(Student).filter(
-            Student.id == student_id
-        ).first()
-
-        if student is None:
-            raise HTTPException(
-                status_code=404,
-                detail="Öğrenci bulunamadı."
-            )
-
-        account = db.query(Account).filter(
-            Account.student_id == student_id
-        ).first()
-
-        if account is None:
-            raise HTTPException(
-                status_code=404,
-                detail="Öğrenci hesabı bulunamadı."
-            )
+    # OGRENCI ADI VEYA SOYADINA GORE ARAMA
+    if student_name and student_name.strip():
+        search_text = f"%{student_name.strip()}%"
 
         query = query.filter(
-            Transaction.account_id == account.id
+            or_(
+                Student.first_name.ilike(search_text),
+                Student.last_name.ilike(search_text),
+                (
+                    Student.first_name + " " + Student.last_name
+                ).ilike(search_text)
+            )
         )
 
-    if transaction_type is not None:
+    # ISLEM TURUNE GORE FILTRELEME
+    if transaction_type:
         transaction_type = transaction_type.strip().upper()
 
         if transaction_type not in ["DEPOSIT", "PURCHASE"]:
@@ -374,31 +358,26 @@ def filter_transactions(
             Transaction.transaction_type == transaction_type
         )
 
-    if start_date is not None:
-        start_datetime = datetime.combine(
-            start_date,
-            time.min
-        )
-
-        query = query.filter(
-            Transaction.created_at >= start_datetime
-        )
-
-    if end_date is not None:
-        end_datetime = datetime.combine(
-            end_date + timedelta(days=1),
-            time.min
-        )
-
-        query = query.filter(
-            Transaction.created_at < end_datetime
-        )
-
-    transactions = query.order_by(
+    results = query.order_by(
         Transaction.created_at.desc()
     ).all()
 
+    # OGRENCI ADINI ISLEM BILGISINE EKLE
+    transactions = []
+
+    for transaction, first_name, last_name in results:
+        transactions.append({
+            "id": transaction.id,
+            "account_id": transaction.account_id,
+            "transaction_type": transaction.transaction_type,
+            "amount": transaction.amount,
+            "description": transaction.description,
+            "created_at": transaction.created_at,
+            "student_name": f"{first_name} {last_name}"
+        })
+
     return transactions
+
 
 
 # GUNLUK ISLEM RAPORU - SADECE ADMIN
@@ -408,11 +387,7 @@ def get_daily_report(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("ADMIN"))
 ):
-    start_datetime = datetime.combine(
-        report_date,
-        time.min
-    )
-
+    start_datetime = datetime.combine(report_date, time.min)
     end_datetime = datetime.combine(
         report_date + timedelta(days=1),
         time.min
@@ -438,7 +413,6 @@ def get_daily_report(
     ).first()
 
     total_transactions = daily_transactions.count()
-
     net_amount = deposit_total - purchase_total
 
     return {
@@ -472,24 +446,12 @@ def get_monthly_report(
             detail="Geçersiz yıl."
         )
 
-    start_datetime = datetime(
-        year,
-        month,
-        1
-    )
+    start_datetime = datetime(year, month, 1)
 
     if month == 12:
-        end_datetime = datetime(
-            year + 1,
-            1,
-            1
-        )
+        end_datetime = datetime(year + 1, 1, 1)
     else:
-        end_datetime = datetime(
-            year,
-            month + 1,
-            1
-        )
+        end_datetime = datetime(year, month + 1, 1)
 
     monthly_transactions = db.query(Transaction).filter(
         Transaction.created_at >= start_datetime,
@@ -511,7 +473,6 @@ def get_monthly_report(
     ).first()
 
     total_transactions = monthly_transactions.count()
-
     net_amount = deposit_total - purchase_total
 
     return {
@@ -523,4 +484,47 @@ def get_monthly_report(
         "purchase_count": purchase_count,
         "purchase_total": purchase_total,
         "net_amount": net_amount
+    }
+
+# GENEL FINANSAL RAPOR - SADECE ADMIN
+@router.get("/report/summary")
+def get_summary_report(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("ADMIN"))
+):
+    # TOPLAM YUKLENEN PARA
+    total_deposit = db.query(
+        func.coalesce(func.sum(Transaction.amount), 0)
+    ).filter(
+        Transaction.transaction_type == "DEPOSIT"
+    ).scalar()
+
+    # TOPLAM HARCANAN PARA
+    total_purchase = db.query(
+        func.coalesce(func.sum(Transaction.amount), 0)
+    ).filter(
+        Transaction.transaction_type == "PURCHASE"
+    ).scalar()
+
+    # SISTEMDEKI TOPLAM BAKIYE
+    total_balance = db.query(
+        func.coalesce(func.sum(Account.balance), 0)
+    ).scalar()
+
+    # TOPLAM OGRENCI
+    total_students = db.query(
+        func.count(Student.id)
+    ).scalar()
+
+    # KAYITLI KART SAYISI
+    total_cards = db.query(
+        func.count(Card.id)
+    ).scalar()
+
+    return {
+        "total_deposit": total_deposit,
+        "total_purchase": total_purchase,
+        "total_balance": total_balance,
+        "total_students": total_students,
+        "total_cards": total_cards
     }

@@ -15,11 +15,11 @@ class CanteenDashboard(QWidget):
 
         self.api = api_client
         self.current_card_uid = None
+        self.logout_callback = None
 
         self.setObjectName("canteenDashboard")
         self.setWindowTitle("Kantin Otomasyonu - Kantin Personeli")
 
-        # Pencere boyutları
         self.resize(1100, 850)
         self.setMinimumSize(950, 750)
 
@@ -65,6 +65,21 @@ class CanteenDashboard(QWidget):
                 border: none;
                 border-radius: 8px;
                 font-size: 14px;
+            }
+
+            QPushButton#logoutButton {
+                background-color: transparent;
+                color: #DCE6F5;
+                text-align: left;
+                padding: 12px;
+                min-height: 28px;
+                border: none;
+                border-radius: 8px;
+                font-size: 14px;
+            }
+
+            QPushButton#logoutButton:hover {
+                background-color: #29436B;
             }
 
             QLabel#pageTitle {
@@ -203,6 +218,13 @@ class CanteenDashboard(QWidget):
         side_layout.addWidget(menu_button)
 
         side_layout.addStretch()
+
+        # CIKIS BUTONU
+        logout_button = QPushButton("↪   Çıkış")
+        logout_button.setObjectName("logoutButton")
+        logout_button.setCursor(Qt.PointingHandCursor)
+        logout_button.clicked.connect(self.logout)
+        side_layout.addWidget(logout_button)
 
         footer = QLabel("Güvenli Kantin Sistemi")
         footer.setStyleSheet(
@@ -489,3 +511,17 @@ class CanteenDashboard(QWidget):
 
         self.amount_input.clear()
         self.scan_card()
+
+    def logout(self):
+        confirmation = QMessageBox.question(
+            self,
+            "Çıkış Onayı",
+            "Oturumunuzu kapatmak istediğinize emin misiniz?",
+            QMessageBox.Yes | QMessageBox.No
+        )
+
+        if confirmation == QMessageBox.Yes:
+            self.current_card_uid = None
+
+            if self.logout_callback:
+                self.logout_callback()
