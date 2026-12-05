@@ -97,7 +97,6 @@ def get_cards(
 ):
     return db.query(Card).order_by(Card.id).all()
 
-
 # KART UID ILE OGRENCI BILGISI GETIR
 # ADMIN VE CANTEEN_STAFF
 @router.get("/{card_uid}")

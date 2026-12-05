@@ -129,6 +129,39 @@ class APIClient:
                 "message": "Backend sunucusuna bağlanılamadı."
             }
 
+    # PARA YUKLEME - SADECE ADMIN
+    def deposit(self, student_id, amount, description=None):
+        try:
+            response = requests.post(
+                f"{self.base_url}/transactions/deposit",
+                json={
+                    "student_id": student_id,
+                    "amount": str(amount),
+                    "description": description or "Veli nakit para yüklemesi"
+                },
+                headers=self.get_headers(),
+                timeout=10
+            )
+
+            if response.status_code == 201:
+                return {
+                    "success": True,
+                    "data": response.json()
+                }
+
+            return {
+                "success": False,
+                "message": response.json().get(
+                    "detail", "Para yükleme işlemi başarısız."
+                )
+            }
+
+        except requests.RequestException:
+            return {
+                "success": False,
+                "message": "Backend sunucusuna bağlanılamadı."
+            }
+
     # ÖĞRENCİLERİ GETİR
     def get_students(self):
         try:

@@ -1,4 +1,4 @@
-
+from frontend.pages.deposit_management import DepositManagement
 from PySide6.QtWidgets import (
     QWidget, QLabel, QVBoxLayout, QHBoxLayout,
     QPushButton, QFrame, QGridLayout, QMessageBox
@@ -14,6 +14,7 @@ class AdminDashboard(QWidget):
 
         self.api = api_client
         self.student_window = None
+        self.deposit_window = None
 
         self.setObjectName("adminDashboard")
         self.setWindowTitle("Kantin Otomasyonu - Yönetici Paneli")
@@ -175,6 +176,24 @@ class AdminDashboard(QWidget):
                 f"Öğrenci ekranı açılamadı:\n{error}"
             )
             print("ÖĞRENCİ YÖNETİMİ HATASI:", error)
+    # PARA YÜKLEME EKRANINI AÇ
+    def open_deposit_management(self):
+        try:
+            if self.deposit_window is None:
+                self.deposit_window = DepositManagement(self.api)
+
+            self.deposit_window.show()
+            self.deposit_window.raise_()
+            self.deposit_window.activateWindow()
+
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Para Yükleme Hatası",
+                f"Para yükleme ekranı açılamadı:\n{error}"
+            )
+            print("PARA YÜKLEME HATASI:", error)
+
 
     # ARAYÜZ
     def create_ui(self):
@@ -219,6 +238,10 @@ class AdminDashboard(QWidget):
             if "Öğrenci Yönetimi" in item:
                 button.clicked.connect(
                     self.open_student_management
+                )
+            if "Para Yükleme" in item:
+                button.clicked.connect(
+                    self.open_deposit_management
                 )
 
             side_layout.addWidget(button)
@@ -331,7 +354,10 @@ class AdminDashboard(QWidget):
                 button.clicked.connect(
                     self.open_student_management
                 )
-
+            if "Para Yükle" in action:
+                button.clicked.connect(
+                    self.open_deposit_management
+                )
             actions_layout.addWidget(
                 button,
                 index // 2,
