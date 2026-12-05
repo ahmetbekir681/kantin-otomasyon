@@ -528,3 +528,61 @@ def get_summary_report(
         "total_students": total_students,
         "total_cards": total_cards
     }
+
+# GECEN AYIN EN COK ALISVERIS YAPAN OGRENCISI - SADECE ADMIN
+@router.get("/report/top-spender")
+def get_last_month_top_spender(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("ADMIN"))
+):
+    now = datetime.now()
+
+    # Geçen ayın başlangıcı
+    this_month_start = datetime(now.year, now.month, 1)
+
+    if now.month == 1:
+        last_month_start = datetime(now.year - 1, 12, 1)
+    else:
+        last_month_start = datetime(now.year, now.month - 1, 1)
+
+    # Öğrencilerin geçen ayki toplam alışveriş tutarları
+    result = db.query(
+        Student.id.label("student_id"),
+        Student.first_name,
+        Student.last_name,
+        Student.classroom,
+        func.sum(Transaction.amount).label("total_spent")
+    ).join(
+        Account,
+        Account.student_id == Student.id
+    ).join(
+        Transaction,
+        Transaction.account_id == Account.id
+    ).filter(
+        Transaction.transaction_type == "PURCHASE",
+        Transaction.created_at >= last_month_start,
+        Transaction.created_at < this_month_start
+    ).group_by(
+        Student.id,
+        Student.first_name,
+        Student.last_name,
+        Student.classroom
+    ).order_by(
+        func.sum(Transaction.amount).desc()
+    ).first()
+
+    if result is None:
+        return {
+            "has_data": False,
+            "message": "Geçen ay alışveriş yapan öğrenci bulunamadı."
+        }
+
+    return {
+        "has_data": True,
+        "student_id": result.student_id,
+        "student_name": f"{result.first_name} {result.last_name}",
+        "classroom": result.classroom,
+        "total_spent": result.total_spent,
+        "year": last_month_start.year,
+        "month": last_month_start.month
+    }

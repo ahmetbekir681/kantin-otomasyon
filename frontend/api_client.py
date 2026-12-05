@@ -454,8 +454,40 @@ class APIClient:
                 "message": "Backend sunucusuna bağlanılamadı."
             }
 
+    # GECEN AYIN EN COK ALISVERIS YAPAN OGRENCISI
+    def get_last_month_top_spender(self):
+        try:
+            response = requests.get(
+                f"{self.base_url}/transactions/report/top-spender",
+                headers=self.get_headers(),
+                timeout=10
+            )
+
+            if response.status_code == 200:
+                return {
+                    "success": True,
+                    "data": response.json()
+                }
+
+            try:
+                message = response.json().get(
+                    "detail", "Alışveriş şampiyonu bilgisi alınamadı."
+                )
+            except ValueError:
+                message = "Alışveriş şampiyonu bilgisi alınamadı."
+
+            return {
+                "success": False,
+                "message": message
+            }
+
+        except requests.RequestException:
+            return {
+                "success": False,
+                "message": "Backend sunucusuna bağlanılamadı."
+            }
+
     # OTURUMU TEMIZLE
     def clear_session(self):
         self.token = None
         self.role = None
-

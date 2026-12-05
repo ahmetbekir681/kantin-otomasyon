@@ -164,9 +164,51 @@ class AdminDashboard(QWidget):
                 color: #718096;
                 font-size: 13px;
             }
+
+            QFrame#championCard {
+                background-color: #FFFDF5;
+                border: 1px solid #F2D58A;
+                border-radius: 14px;
+            }
+
+            QLabel#championEyebrow {
+                color: #A77916;
+                font-size: 12px;
+                font-weight: bold;
+            }
+
+            QLabel#championTitle {
+                color: #172B4D;
+                font-size: 21px;
+                font-weight: bold;
+            }
+
+            QLabel#championName {
+                color: #8A5A08;
+                font-size: 25px;
+                font-weight: bold;
+            }
+
+            QLabel#championDetail {
+                color: #64748B;
+                font-size: 13px;
+            }
+
+            QLabel#championAmount {
+                color: #15803D;
+                font-size: 25px;
+                font-weight: bold;
+            }
+
+            QLabel#championStatus {
+                color: #64748B;
+                font-size: 13px;
+            }
         """)
 
         self.create_ui()
+        self.load_dashboard_stats()
+        self.load_top_spender()
 
     # OGRENCI YONETIMI
     def open_student_management(self):
@@ -258,6 +300,98 @@ class AdminDashboard(QWidget):
                 f"Rapor ekranı açılamadı:\n{error}"
             )
             print("RAPOR HATASI:", error)
+
+    # DASHBOARD ISTATISTIKLERI
+    def load_dashboard_stats(self):
+        try:
+            result = self.api.get_summary_report()
+
+            if not result.get("success"):
+                self.total_students_value.setText("Hata")
+                self.total_cards_value.setText("Hata")
+
+                print(
+                    "DASHBOARD ISTATISTIKLERI ALINAMADI:",
+                    result.get("message", "Bilinmeyen hata")
+                )
+                return
+
+            data = result.get("data", {})
+
+            self.total_students_value.setText(
+                str(data.get("total_students", 0))
+            )
+
+            self.total_cards_value.setText(
+                str(data.get("total_cards", 0))
+            )
+
+        except Exception as error:
+            self.total_students_value.setText("Hata")
+            self.total_cards_value.setText("Hata")
+            print("DASHBOARD ISTATISTIK HATASI:", error)
+
+    # GECEN AYIN ALISVERIS SAMPIYONU
+    def load_top_spender(self):
+        try:
+            result = self.api.get_last_month_top_spender()
+
+            if not result.get("success"):
+                self.champion_name.setText("Bilgi alınamadı")
+                self.champion_detail.setText(
+                    result.get("message", "Bir hata oluştu.")
+                )
+                self.champion_amount.setText("-")
+                self.champion_period.setText("")
+                return
+
+            data = result.get("data", {})
+
+            if not data.get("has_data"):
+                self.champion_name.setText("Henüz şampiyon yok")
+                self.champion_detail.setText(
+                    data.get(
+                        "message",
+                        "Geçen ay alışveriş yapan öğrenci bulunamadı."
+                    )
+                )
+                self.champion_amount.setText("-")
+                self.champion_period.setText("")
+                return
+
+            month_names = [
+                "Ocak", "Şubat", "Mart", "Nisan",
+                "Mayıs", "Haziran", "Temmuz", "Ağustos",
+                "Eylül", "Ekim", "Kasım", "Aralık"
+            ]
+
+            month_number = int(data.get("month", 1))
+            month_name = month_names[month_number - 1]
+            year = data.get("year", "")
+
+            student_name = data.get("student_name", "İsimsiz öğrenci")
+            classroom = data.get("classroom") or "Sınıf bilgisi yok"
+            total_spent = float(data.get("total_spent", 0))
+
+            self.champion_name.setText(f"🏆  {student_name}")
+            self.champion_detail.setText(
+                f"Sınıf: {classroom}  |  Geçen ayın en yüksek alışveriş tutarı"
+            )
+            self.champion_amount.setText(
+                f"{total_spent:,.2f} TL".replace(",", "X").replace(".", ",").replace("X", ".")
+            )
+            self.champion_period.setText(
+                f"{month_name} {year} ayının alışveriş şampiyonu"
+            )
+
+        except Exception as error:
+            self.champion_name.setText("Bilgi alınamadı")
+            self.champion_detail.setText(
+                "Şampiyon bilgisi yüklenirken bir hata oluştu."
+            )
+            self.champion_amount.setText("-")
+            self.champion_period.setText("")
+            print("ALIŞVERİŞ ŞAMPİYONU HATASI:", error)
 
     # CIKIS
     def logout(self):
@@ -381,8 +515,8 @@ class AdminDashboard(QWidget):
         stats_layout.setColumnStretch(1, 1)
 
         stats = [
-            ("TOPLAM ÖĞRENCİ", "0", "♙"),
-            ("KAYITLI KART", "0", "▣")
+            ("TOPLAM ÖĞRENCİ", "Yükleniyor...", "♙"),
+            ("KAYITLI KART", "Yükleniyor...", "▣")
         ]
 
         for index, (name, value, symbol) in enumerate(stats):
@@ -401,6 +535,11 @@ class AdminDashboard(QWidget):
 
             stat_value = QLabel(value)
             stat_value.setObjectName("statValue")
+
+            if index == 0:
+                self.total_students_value = stat_value
+            elif index == 1:
+                self.total_cards_value = stat_value
 
             card_layout.addWidget(icon)
             card_layout.addWidget(stat_title)
@@ -457,28 +596,66 @@ class AdminDashboard(QWidget):
         actions_card.setLayout(actions_layout)
         content_layout.addWidget(actions_card)
 
-        # SISTEM BILGISI
-        info_card = QFrame()
-        info_card.setObjectName("contentCard")
+        # GECEN AYIN ALISVERIS SAMPIYONU
+        champion_card = QFrame()
+        champion_card.setObjectName("championCard")
 
-        info_layout = QVBoxLayout()
-        info_layout.setContentsMargins(22, 20, 22, 20)
-        info_layout.setSpacing(12)
+        champion_layout = QHBoxLayout()
+        champion_layout.setContentsMargins(25, 22, 25, 22)
+        champion_layout.setSpacing(20)
 
-        info_title = QLabel("Sistem Bilgisi")
-        info_title.setObjectName("infoTitle")
-
-        info_text = QLabel(
-            "Kantin Kart Otomasyon Sistemi\n"
-            "Yönetim paneline hoş geldiniz."
+        trophy_label = QLabel("🏆")
+        trophy_label.setStyleSheet(
+            "font-size: 54px; background: transparent; border: none;"
         )
-        info_text.setObjectName("infoText")
+        trophy_label.setAlignment(Qt.AlignCenter)
+        trophy_label.setMinimumWidth(75)
 
-        info_layout.addWidget(info_title)
-        info_layout.addWidget(info_text)
+        champion_text_layout = QVBoxLayout()
+        champion_text_layout.setSpacing(8)
 
-        info_card.setLayout(info_layout)
-        content_layout.addWidget(info_card)
+        champion_eyebrow = QLabel("AYIN KANTİN ŞAMPİYONU")
+        champion_eyebrow.setObjectName("championEyebrow")
+
+        champion_title = QLabel("Geçen Ayın En Çok Alışveriş Yapanı")
+        champion_title.setObjectName("championTitle")
+
+        self.champion_name = QLabel("Yükleniyor...")
+        self.champion_name.setObjectName("championName")
+
+        self.champion_detail = QLabel("Öğrenci bilgileri getiriliyor...")
+        self.champion_detail.setObjectName("championDetail")
+
+        self.champion_period = QLabel("")
+        self.champion_period.setObjectName("championStatus")
+
+        champion_text_layout.addWidget(champion_eyebrow)
+        champion_text_layout.addWidget(champion_title)
+        champion_text_layout.addWidget(self.champion_name)
+        champion_text_layout.addWidget(self.champion_detail)
+        champion_text_layout.addWidget(self.champion_period)
+
+        champion_layout.addWidget(trophy_label)
+        champion_layout.addLayout(champion_text_layout, 1)
+
+        amount_layout = QVBoxLayout()
+        amount_layout.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        amount_layout.setSpacing(6)
+
+        amount_caption = QLabel("TOPLAM HARCAMA")
+        amount_caption.setObjectName("championEyebrow")
+        amount_caption.setAlignment(Qt.AlignRight)
+
+        self.champion_amount = QLabel("...")
+        self.champion_amount.setObjectName("championAmount")
+        self.champion_amount.setAlignment(Qt.AlignRight)
+
+        amount_layout.addWidget(amount_caption)
+        amount_layout.addWidget(self.champion_amount)
+
+        champion_layout.addLayout(amount_layout)
+        champion_card.setLayout(champion_layout)
+        content_layout.addWidget(champion_card)
 
         content_layout.addStretch()
 
