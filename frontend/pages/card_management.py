@@ -140,12 +140,29 @@ class CardManagement(QWidget):
         add_button = QPushButton("KARTI TANIMLA")
         add_button.clicked.connect(self.create_card)
 
+        # KART TANIMLAMA YENİLE BUTONU
+        refresh_add_button = QPushButton("YENİLE")
+        refresh_add_button.setStyleSheet("""
+            QPushButton {
+                background-color: #64748B;
+                color: white;
+                border-radius: 8px;
+                padding: 12px;
+                font-weight: bold;
+            }
+            QPushButton:hover {
+                background-color: #475569;
+            }
+        """)
+        refresh_add_button.clicked.connect(self.load_data)
+
         add_card_layout.addWidget(add_title)
         add_card_layout.addWidget(QLabel("Kart UID"))
         add_card_layout.addWidget(self.card_uid_input)
         add_card_layout.addWidget(QLabel("Öğrenci"))
         add_card_layout.addWidget(self.student_combo)
         add_card_layout.addWidget(add_button)
+        add_card_layout.addWidget(refresh_add_button)
 
         add_layout.addWidget(add_card)
         add_layout.addStretch()
@@ -234,6 +251,15 @@ class CardManagement(QWidget):
         layout.addWidget(self.tabs)
         self.setLayout(layout)
 
+        # RFID OKUYUCU ICIN UID ALANINA ODAKLAN
+        self.tabs.currentChanged.connect(self.on_tab_changed)
+        self.card_uid_input.setFocus()
+
+    # SEKME DEGISTIGINDE UID ALANINA ODAKLAN
+    def on_tab_changed(self, index):
+        if index == 0:
+            self.card_uid_input.setFocus()
+
     # VERİLERİ YÜKLE
     def load_data(self):
         student_result = self.api.get_students()
@@ -294,7 +320,7 @@ class CardManagement(QWidget):
                     f"{student['last_name']}"
                 )
             else:
-                student_name = f"Öğrenci #{card['student_id']}"
+                student_name = "Boşta"
 
             self.transfer_card_combo.addItem(
                 f"{card['card_uid']} - {student_name}",
@@ -310,6 +336,7 @@ class CardManagement(QWidget):
             QMessageBox.warning(
                 self, "Uyarı", "Kart UID girin veya okutun."
             )
+            self.card_uid_input.setFocus()
             return
 
         if student_id is None:
@@ -328,11 +355,13 @@ class CardManagement(QWidget):
 
             self.card_uid_input.clear()
             self.load_data()
+            self.card_uid_input.setFocus()
 
         else:
             QMessageBox.warning(
                 self, "Hata", result["message"]
             )
+            self.card_uid_input.setFocus()
 
     # KART DEVRET
     def transfer_card(self):
@@ -389,7 +418,7 @@ class CardManagement(QWidget):
                     f"{student['last_name']}"
                 )
             else:
-                student_name = "Bilinmiyor"
+                student_name = "Boşta"
 
             values = [
                 card["id"],
@@ -399,7 +428,9 @@ class CardManagement(QWidget):
             ]
 
             for column, value in enumerate(values):
-                item = QTableWidgetItem(str(value))
+                item = QTableWidgetItem(
+                    str(value) if value is not None else "-"
+                )
                 item.setTextAlignment(Qt.AlignCenter)
                 self.table.setItem(row, column, item)
 
